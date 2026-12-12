@@ -69,13 +69,13 @@
     var note = "";
     if (activeTab === "quick") {
       if (flags.length > 0) {
-        cmd = "curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh -s -- " + flags.join(" ");
+        cmd = "curl -fsSL https://ifekri.github.io/fwguard.sh | sh -s -- " + flags.join(" ");
       } else {
-        cmd = "curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh";
+        cmd = "curl -fsSL https://ifekri.github.io/fwguard.sh | sh";
       }
       note = "Downloads release SHA256SUMS + archive over HTTPS, verifies digests locally, then runs the Rust installer in observe mode.";
     } else if (activeTab === "deb") {
-      cmd = "curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh -s -- --deb" + (noAuto ? " --no-auto-update" : "");
+      cmd = "curl -fsSL https://ifekri.github.io/fwguard.sh | sh -s -- --deb" + (noAuto ? " --no-auto-update" : "");
       note = "Downloads the latest SHA256SUMS-verified Debian/Ubuntu .deb package and installs it via apt-get (observe mode default).";
     } else if (activeTab === "tarball") {
       var rustArgs = flags.length > 0 ? " " + flags.join(" ") : "";
