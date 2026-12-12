@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FWGuard — Pure-Rust Linux Firewall &amp; Independent Lockout Recovery</title>
+  <meta name="description" content="Security-first Linux server firewall, OpenSSH intrusion defense daemon, and independent 60-300s lockout recovery watchdog written 100% in Rust.">
+  <meta property="og:title" content="FWGuard — Pure-Rust Linux Firewall &amp; Independent Lockout Recovery">
+  <meta property="og:description" content="Non-destructive nftables ownership, independent rollback watchdog, stealth web console, and verified self-updates.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ifekri.github.io/fwGuard/">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-row">
+      <a class="brand" href="#top">
+        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <rect width="32" height="32" rx="8" fill="#181924"/>
+          <path d="M24 16.5c0 4.8-3.4 7.8-7.66 9.38a1 1 0 0 1-.68 0C11.4 24.3 8 21.3 8 16.5V9.8a1 1 0 0 1 .7-.95c2.2-.72 4.7-1.95 6.6-3.47a1.1 1.1 0 0 1 1.4 0c1.9 1.52 4.4 2.75 6.6 3.47a1 1 0 0 1 .7.95v6.7Z" fill="#4f46e5" fill-opacity="0.22" stroke="#818cf8" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="m12.5 16.2 2.4 2.5 4.8-5.1" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>FWGuard</span>
+        <span class="brand-tag">v0.1.1</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#install">Install</a>
+        <a href="#pillars">Safety Model</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#cli">CLI &amp; Updates</a>
+        <a href="#status">Status</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button type="button" class="btn" id="theme-toggle" aria-label="Switch theme">
+          <span data-theme-label>Light</span>
+        </button>
+        <a class="btn" href="https://github.com/ifekri/fwGuard/releases/tag/v0.1.1" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a class="btn btn-primary" href="https://github.com/ifekri/fwGuard" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container">
+        <div class="hero-badge">
+          <span class="hero-dot" aria-hidden="true"></span>
+          <span>Pure Rust · Scoped nftables · Independent Lockout Recovery</span>
+        </div>
+
+        <h1>A Linux server firewall engineered not to lock you out.</h1>
+        <p class="hero-sub">
+          FWGuard compiles deterministic dual-stack rules strictly inside <code>table inet fwguard_filter</code>,
+          arms an independent <code>60–300s</code> rollback watchdog before every kernel write, monitors OpenSSH
+          auth logs in linear time, and ships verified self-updates—written in 100% Rust application code.
+        </p>
+
+        <div class="hero-cta-row">
+          <a class="btn btn-primary" href="#install">Quick Install</a>
+          <a class="btn" href="install.sh" target="_blank" rel="noopener noreferrer">Inspect install.sh</a>
+          <a class="btn" href="https://github.com/ifekri/fwGuard/blob/main/docs/guides/installation.md" target="_blank" rel="noopener noreferrer">Installation Docs</a>
+        </div>
+
+        <div class="install-card" id="install">
+          <div class="install-toolbar">
+            <div class="tabs" role="tablist" aria-label="Installation method">
+              <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-install-tab="quick">Quick Install</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-install-tab="deb">Debian / Ubuntu (.deb)</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-install-tab="tarball">Manual Checksum</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" data-install-tab="source">From Source</button>
+            </div>
+
+            <div class="option-pills" id="install-pills">
+              <button type="button" class="pill-toggle" id="opt-plan" aria-pressed="false">--plan (dry run)</button>
+              <button type="button" class="pill-toggle" id="opt-no-auto-update" aria-pressed="false">--no-auto-update</button>
+            </div>
+          </div>
+
+          <div class="code-shell">
+            <pre><code id="install-command">curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh</code></pre>
+            <button type="button" class="copy-btn" data-copy-target="install-command">Copy</button>
+          </div>
+
+          <div class="install-footnote">
+            <span id="install-note">
+              Downloads release SHA256SUMS + archive over HTTPS, verifies digests locally, then runs the Rust installer in observe mode.
+            </span>
+            <a href="install.sh" target="_blank" rel="noopener noreferrer">View bootstrap source</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Supply-Chain Pipeline</div>
+          <h2>Verified before a single binary touches systemd</h2>
+          <p>
+            No firewall rules, daemon logic, or package configuration execute in remote shell scripts.
+            The thin bootstrap script verifies release SHA-256 digests and immediately hands control to Rust.
+          </p>
+        </div>
+
+        <div class="grid-4">
+          <article class="card">
+            <span class="step-num">01</span>
+            <h3>HTTPS + SHA256SUMS</h3>
+            <p>Fetches <code>SHA256SUMS</code> and matching <code>x86_64</code> / <code>aarch64</code> artifacts over TLS and verifies hashes before unpacking.</p>
+          </article>
+          <article class="card">
+            <span class="step-num">02</span>
+            <h3>Host Preflight</h3>
+            <p><code>fwguard install</code> checks kernel, <code>nft</code>, systemd, UFW/<code>firewalld</code> coexistence, and blocks upgrades during active recovery locks.</p>
+          </article>
+          <article class="card">
+            <span class="step-num">03</span>
+            <h3>Dual Checksum &amp; Stage</h3>
+            <p>Re-verifies all four Rust binaries against <code>SHA256SUMS</code>, stages atomic backups, and installs hardened systemd units.</p>
+          </article>
+          <article class="card">
+            <span class="step-num">04</span>
+            <h3>Observe Mode First</h3>
+            <p>Never enables restrictive packet filtering on install or upgrade. Preserves active rules and safely restarts running services.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="pillars">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Core Design</div>
+          <h2>Engineered around lockout resistance and separation of privilege</h2>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </div>
+            <h3>Independent Rollback Watchdog</h3>
+            <p>Every enforcing change validates with <code>nft -c</code> and arms <code>fwguard-recovery.timer</code> first. Unconfirmed changes revert on timeout, reboot, or clock jump—even if the daemon exits.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v5c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <h3>Scoped nftables Ownership</h3>
+            <p>Operates strictly inside <code>table inet fwguard_filter</code>. Never runs <code>nft flush ruleset</code> and refuses enforcement when an external firewall owner is detected.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </div>
+            <h3>Stealth SSR Web Console</h3>
+            <p>Unprivileged <code>fwguard-web</code> binds loopback by default, protects login behind a random 8-character URL slug, uses Argon2id + CSRF tokens, and runs with <code>script-src 'none'</code> on management pages.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+            </div>
+            <h3>OpenSSH Intrusion Defense</h3>
+            <p>Bounded <code>journald</code> and file tailers parse OpenSSH failures in linear time, deduplicate repeats, escalate repeat offenders, and automatically exempt active SSH peer sessions.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-9 9c-2.5 0-4.8-1-6.5-2.7L3 16"/><path d="M3 12a9 9 0 0 1 9-9c2.5 0 4.8 1 6.5 2.7L21 8"/><path d="M3 20v-4h4"/><path d="M21 4v4h-4"/></svg>
+            </div>
+            <h3>Verified Auto-Updater + Toggle</h3>
+            <p><code>fwguard-updater.timer</code> enforces HTTPS host allowlists, verifies tarballs against release <code>SHA256SUMS</code>, aborts during pending recovery locks, and rolls back on failed daemon health. Toggle ON/OFF via CLI or Web UI.</p>
+          </article>
+
+          <article class="card">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>
+            </div>
+            <h3>Deterministic Policy Engine</h3>
+            <p>Canonical TOML policy sorting, explicit-deny precedence over allows (with protected management rules ranked highest), semantic <code>policy diff</code>, and packet-trace <code>policy explain</code>.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="architecture">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Architecture</div>
+          <h2>Four specialized Rust binaries across strict privilege boundaries</h2>
+        </div>
+
+        <div class="arch-diagram">
+<pre><code>  [ fwguard CLI ] ──────┐
+                        ├──▶ Unix Socket (/run/fwguard/control.sock, SO_PEERCRED)
+  [ fwguard-web ] ──────┘          │
+  (unprivileged SSR,               ▼
+   127.0.0.1:8448)          [ fwguardd ] (single-writer root / CAP_NET_ADMIN daemon)
+                              ├──▶ SQLite (revisions, append-only audit log, detector state)
+                              ├──▶ nft -c / nft -f (table inet fwguard_filter)
+                              └──▶ Arms manifest + systemd timer BEFORE apply
+                                         │
+                                         ▼
+                            [ fwguard-recovery ] (zero-daemon/zero-SQLite watchdog)
+                              └──▶ Restores last-good.nft automatically if unconfirmed</code></pre>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <h3>13 Focused Workspace Crates</h3>
+            <p><code>fw-core</code>, <code>fw-policy</code>, <code>fw-platform</code>, <code>fw-nft</code>, <code>fw-recovery</code>, <code>fw-detectors</code>, <code>fw-store</code>, <code>fw-ipc</code>, <code>fw-daemon</code>, <code>fw-web</code>, <code>fw-cli</code>, <code>fw-installer</code>, and <code>fw-testkit</code>.</p>
+          </article>
+          <article class="card">
+            <h3>Release Targets &amp; Presets</h3>
+            <p>Pre-built <code>.deb</code> and <code>.tar.gz</code> bundles for Linux <code>x86_64</code> and <code>aarch64</code>, with curated profiles: <code>observe</code>, <code>ssh-shield</code>, <code>web-server</code>, <code>web-tls-only</code>, and <code>mail-server</code>.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="cli">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Operations</div>
+          <h2>Essential operator and updater commands</h2>
+        </div>
+
+        <div class="cmd-list">
+          <div class="cmd-block">
+            <div class="cmd-label">1. Read-only compatibility check and observe-mode preview</div>
+            <div class="code-shell">
+              <pre><code id="cmd-doctor">fwguard doctor
+fwguard setup --observe</code></pre>
+              <button type="button" class="copy-btn" data-copy-target="cmd-doctor">Copy</button>
+            </div>
+          </div>
+
+          <div class="cmd-block">
+            <div class="cmd-label">2. Policy validation, nftables compilation preview, and packet explain</div>
+            <div class="code-shell">
+              <pre><code id="cmd-policy">fwguard policy validate /etc/fwguard/policy.toml
+fwguard policy compile /etc/fwguard/policy.toml
+fwguard policy explain /etc/fwguard/policy.toml --src 203.0.113.42 --dst 192.0.2.10 --port 22 --proto tcp --direction in</code></pre>
+              <button type="button" class="copy-btn" data-copy-target="cmd-policy">Copy</button>
+            </div>
+          </div>
+
+          <div class="cmd-block">
+            <div class="cmd-label">3. Manage verified self-updates (ON by default, switch OFF anytime)</div>
+            <div class="code-shell">
+              <pre><code id="cmd-update">fwguard update status
+fwguard update disable
+fwguard update enable
+fwguard update check</code></pre>
+              <button type="button" class="copy-btn" data-copy-target="cmd-update">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="status">
+      <div class="container">
+        <div class="notice-box">
+          <strong>Pre-Release Engineering Notice (v0.1.1)</strong>
+          <p>
+            FWGuard builds in release mode and passes its deterministic Rust test suite across Linux CI (<code>x86_64</code> and <code>aarch64</code>).
+            However, end-to-end live Linux VM acceptance tests with kernel <code>nft -f</code> packet probes, live <code>systemd</code> failover,
+            automatic detector-to-nft ban syncing, and Cloudflare-style L3/L7 rate-limiting/WAF extensions are still in progress.
+            Always verify on a non-production VM before enabling enforcement.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <span>FWGuard · Pure-Rust Linux Server Firewall · MIT OR Apache-2.0</span>
+      <div class="footer-links">
+        <a href="https://github.com/ifekri/fwGuard" target="_blank" rel="noopener noreferrer">Repository</a>
+        <a href="https://github.com/ifekri/fwGuard/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/ifekri/fwGuard/blob/main/docs/guides/cloudflare-roadmap.md" target="_blank" rel="noopener noreferrer">Cloudflare Roadmap</a>
+        <a href="https://github.com/ifekri/fwGuard/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security Policy</a>
+        <a href="https://github.com/ifekri/fwGuard/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>
