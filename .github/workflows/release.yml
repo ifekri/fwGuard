@@ -2,9 +2,16 @@ name: release
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      force_release:
+        description: 'Build and publish release even if tag already exists'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -12,7 +19,60 @@ permissions:
   attestations: write
 
 jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Determine whether to build and publish release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_RELEASE: ${{ inputs.force_release || false }}
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          if [ -z "${VERSION}" ]; then
+            echo "Failed to determine workspace version from Cargo.toml" >&2
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            SHOULD_RELEASE="true"
+          else
+            TAG="v${VERSION}"
+            COMMIT_MSG="$(git log -1 --pretty=%B)"
+            if [[ "${COMMIT_MSG}" == *"[skip release]"* ]] && [[ "${FORCE_RELEASE}" != "true" ]]; then
+              echo "Skipping release due to [skip release] marker."
+              SHOULD_RELEASE="false"
+            elif [[ "${FORCE_RELEASE}" == "true" ]]; then
+              SHOULD_RELEASE="true"
+            elif gh release view "${TAG}" >/dev/null 2>&1; then
+              echo "Release ${TAG} already exists; skipping automatic release."
+              SHOULD_RELEASE="false"
+            elif git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+              echo "Tag ${TAG} already exists on origin; skipping automatic release."
+              SHOULD_RELEASE="false"
+            else
+              echo "Detected unreleased version ${VERSION} on ${GITHUB_REF_NAME}; scheduling release ${TAG}."
+              SHOULD_RELEASE="true"
+            fi
+          fi
+
+          echo "should_release=${SHOULD_RELEASE}" >> "${GITHUB_OUTPUT}"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+
   build:
+    needs: prepare
+    if: needs.prepare.outputs.should_release == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -32,8 +92,17 @@ jobs:
           toolchain: 1.99.0
           components: rustfmt, clippy
 
-      - name: Verify test suite
-        run: cargo test --workspace --all-features
+      - name: Verify formatting and lints
+        run: |
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+      - name: Verify docs and test suite
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo doc --workspace --no-deps
+          cargo test --workspace --all-features
 
       - name: Build release binaries
         run: cargo build --workspace --release
@@ -58,9 +127,9 @@ jobs:
       - name: Package Debian .deb (observe mode)
         env:
           DEB_ARCH: ${{ matrix.deb_arch }}
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
           PKG_DIR="dist/deb/fwguard_${VERSION}_${DEB_ARCH}"
           mkdir -p "${PKG_DIR}/DEBIAN" \
                    "${PKG_DIR}/usr/bin" \
@@ -82,7 +151,7 @@ jobs:
           Architecture: ${DEB_ARCH}
           Maintainer: FWGuard Contributors <ifekri@icloud.com>
           Depends: nftables, iproute2, systemd
-          Homepage: https://github.com/ifekri/FWGuard
+          Homepage: https://github.com/ifekri/fwGuard
           Description: Pure-Rust Linux server firewall and SSH defense with independent rollback
            FWGuard manages host nftables filtering in a dedicated table without
            flushing foreign firewall rules and protects remote access using an
@@ -99,10 +168,26 @@ jobs:
               install -d -m 0750 -o root -g fwguard /etc/fwguard
               install -d -m 0700 -o root -g root /var/lib/fwguard /var/lib/fwguard/recovery
               install -d -m 0700 -o fwguard-web -g fwguard /var/lib/fwguard-web
+              if [ ! -f /etc/fwguard/updater.json ]; then
+                  cat > /etc/fwguard/updater.json <<'UPD'
+          {
+            "schema_version": 1,
+            "auto_update_enabled": true,
+            "repository": "ifekri/fwGuard",
+            "allow_prerelease": false,
+            "check_interval_hours": 6
+          }
+          UPD
+                  chown root:fwguard /etc/fwguard/updater.json || true
+                  chmod 0644 /etc/fwguard/updater.json || true
+              fi
               if [ -d /run/systemd/system ]; then
                   systemctl daemon-reload
                   systemctl enable --now fwguard-recovery.timer || true
                   systemctl enable --now fwguardd.service || true
+                  if grep -Eq '"auto_update_enabled"[[:space:]]*:[[:space:]]*true' /etc/fwguard/updater.json 2>/dev/null; then
+                      systemctl enable --now fwguard-updater.timer || true
+                  fi
               fi
           fi
           EOF
@@ -112,6 +197,7 @@ jobs:
           #!/bin/sh
           set -e
           if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
+              systemctl disable --now fwguard-updater.timer 2>/dev/null || true
               systemctl disable --now fwguard-web.service 2>/dev/null || true
               systemctl disable --now fwguardd.service 2>/dev/null || true
               systemctl disable --now fwguard-recovery.timer 2>/dev/null || true
@@ -131,9 +217,9 @@ jobs:
             dist/*.deb
 
   publish:
-    needs: build
+    needs: [prepare, build]
+    if: needs.prepare.outputs.should_release == 'true'
     runs-on: ubuntu-24.04
-    if: startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -154,9 +240,12 @@ jobs:
             artifacts/*.deb
             artifacts/SHA256SUMS
 
-      - name: Create GitHub Release
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: FWGuard ${{ needs.prepare.outputs.tag }}
           generate_release_notes: true
           files: |
             artifacts/*.tar.gz

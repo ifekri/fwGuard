@@ -31,12 +31,18 @@ pub const UNIT_RECOVERY_SERVICE: &str =
 pub const UNIT_RECOVERY_TIMER: &str =
     include_str!("../../../packaging/systemd/fwguard-recovery.timer");
 pub const UNIT_WEB: &str = include_str!("../../../packaging/systemd/fwguard-web.service");
+pub const UNIT_UPDATER_SERVICE: &str =
+    include_str!("../../../packaging/systemd/fwguard-updater.service");
+pub const UNIT_UPDATER_TIMER: &str =
+    include_str!("../../../packaging/systemd/fwguard-updater.timer");
 
 const SYSTEMD_UNITS: &[(&str, &str)] = &[
     ("fwguardd.service", UNIT_FWGUARDD),
     ("fwguard-recovery.service", UNIT_RECOVERY_SERVICE),
     ("fwguard-recovery.timer", UNIT_RECOVERY_TIMER),
     ("fwguard-web.service", UNIT_WEB),
+    ("fwguard-updater.service", UNIT_UPDATER_SERVICE),
+    ("fwguard-updater.timer", UNIT_UPDATER_TIMER),
 ];
 
 /// Binary destination slot inside [`InstallPaths`].
@@ -77,6 +83,8 @@ pub struct InstallOptions {
     pub manage_system_accounts: bool,
     /// Enable and start `fwguard-recovery.timer` and `fwguardd.service` (observe mode).
     pub start_services: bool,
+    /// Configure automatic updates (`None` preserves existing config or defaults to `true` on fresh install).
+    pub auto_update: Option<bool>,
 }
 
 /// Verified binary staging record.
@@ -99,6 +107,7 @@ pub struct InstallReport {
     pub checksums_verified: bool,
     pub services_started: bool,
     pub web_service_enabled: bool,
+    pub auto_update_enabled: bool,
     pub artifacts: Vec<StagedArtifact>,
     pub systemd_units: Vec<String>,
     pub warnings: Vec<String>,
@@ -122,8 +131,17 @@ pub fn plan_install(
         probe: ctx.probe,
         generated_at_utc: &ts,
     })?;
+    let auto_update_enabled = resolve_install_auto_update(&opts.paths, opts.auto_update)?;
     let (prepared, checksums_verified) = stage_and_verify(opts)?;
-    build_report(ctx, opts, &host, &prepared, checksums_verified, true, false)
+    build_report(
+        opts,
+        &host,
+        &prepared,
+        checksums_verified,
+        true,
+        false,
+        auto_update_enabled,
+    )
 }
 
 /// Execute installation safely: preflight -> verify SHA-256 -> atomic stage ->
@@ -186,9 +204,18 @@ pub fn execute_install(
     ensure_real_dir(&opts.paths.web_state_dir, 0o700)?;
     ensure_real_dir(&opts.paths.systemd_dir, 0o755)?;
 
+    let auto_update_enabled = resolve_install_auto_update(&opts.paths, opts.auto_update)?;
+    let (mut updater_cfg, _) = crate::update::load_updater_config(&opts.paths)?;
+    updater_cfg.auto_update_enabled = auto_update_enabled;
+    crate::update::save_updater_config(&opts.paths, &updater_cfg)?;
+
     #[cfg(unix)]
     if opts.manage_system_accounts && opts.paths.is_system_default() {
         apply_unix_ownership(&opts.paths.etc_dir, &opts.paths.web_state_dir);
+        let fwguard_gid = lookup_etc_id("/etc/group", "fwguard", 2);
+        if let Some(gid) = fwguard_gid {
+            let _ = std::os::unix::fs::chown(opts.paths.updater_config_file(), Some(0), Some(gid));
+        }
     }
 
     for item in &prepared {
@@ -201,21 +228,36 @@ pub fn execute_install(
     }
 
     let services_started = if opts.start_services {
-        start_core_services(ctx.runner)?;
+        start_core_services(ctx.runner, auto_update_enabled)?;
         true
     } else {
         false
     };
 
     build_report(
-        ctx,
         opts,
         &host,
         &prepared,
         checksums_verified,
         false,
         services_started,
+        auto_update_enabled,
     )
+}
+
+fn resolve_install_auto_update(
+    paths: &InstallPaths,
+    requested: Option<bool>,
+) -> Result<bool, FwError> {
+    if let Some(flag) = requested {
+        return Ok(flag);
+    }
+    let (existing, existed) = crate::update::load_updater_config(paths)?;
+    Ok(if existed {
+        existing.auto_update_enabled
+    } else {
+        true
+    })
 }
 
 fn stage_and_verify(opts: &InstallOptions) -> Result<(Vec<PreparedArtifact>, bool), FwError> {
@@ -250,13 +292,13 @@ fn stage_and_verify(opts: &InstallOptions) -> Result<(Vec<PreparedArtifact>, boo
 }
 
 fn build_report(
-    _ctx: &InstallContext<'_>,
     opts: &InstallOptions,
     host: &HostReport,
     prepared: &[PreparedArtifact],
     checksums_verified: bool,
     dry_run: bool,
     services_started: bool,
+    auto_update_enabled: bool,
 ) -> Result<InstallReport, FwError> {
     let mut warnings = Vec::new();
     for reason in &host.capability.reasons {
@@ -289,6 +331,7 @@ fn build_report(
         checksums_verified,
         services_started,
         web_service_enabled: false,
+        auto_update_enabled,
         artifacts: prepared.iter().map(|p| p.meta.clone()).collect(),
         systemd_units: SYSTEMD_UNITS
             .iter()
@@ -340,7 +383,10 @@ fn entry_exists(runner: &dyn CommandRunner, db: &str, name: &str) -> Result<bool
     }))
 }
 
-fn start_core_services(runner: &dyn CommandRunner) -> Result<(), FwError> {
+fn start_core_services(
+    runner: &dyn CommandRunner,
+    auto_update_enabled: bool,
+) -> Result<(), FwError> {
     run_first_available(runner, SYSTEMCTL_PATHS, &["daemon-reload"])?;
     run_first_available(
         runner,
@@ -352,6 +398,13 @@ fn start_core_services(runner: &dyn CommandRunner) -> Result<(), FwError> {
         SYSTEMCTL_PATHS,
         &["enable", "--now", "fwguardd.service"],
     )?;
+    if auto_update_enabled {
+        run_first_available(
+            runner,
+            SYSTEMCTL_PATHS,
+            &["enable", "--now", crate::update::UPDATER_TIMER_UNIT],
+        )?;
+    }
     Ok(())
 }
 
@@ -488,6 +541,7 @@ mod tests {
                 plan: true,
                 manage_system_accounts: false,
                 start_services: false,
+                auto_update: None,
             },
         )
         .expect("plan");
@@ -495,6 +549,7 @@ mod tests {
         assert!(report.dry_run);
         assert!(report.checksums_verified);
         assert!(!report.firewall_rules_modified);
+        assert!(report.auto_update_enabled);
         assert!(!target.exists());
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -540,6 +595,7 @@ mod tests {
                 plan: false,
                 manage_system_accounts: false,
                 start_services: false,
+                auto_update: None,
             },
         )
         .expect_err("must reject tampered binary");
@@ -565,6 +621,10 @@ mod tests {
             "/usr/bin/systemctl enable --now fwguardd.service",
             FakeResponse::ok(""),
         );
+        runner.on(
+            "/usr/bin/systemctl enable --now fwguard-updater.timer",
+            FakeResponse::ok(""),
+        );
 
         let probe = FixtureProbeSource::new(fixture_ubuntu_dir());
         let ctx = InstallContext {
@@ -578,12 +638,13 @@ mod tests {
         let report = execute_install(
             &ctx,
             &InstallOptions {
-                from_dir: src,
+                from_dir: src.clone(),
                 checksums_file: None,
                 paths: paths.clone(),
                 plan: false,
                 manage_system_accounts: false,
                 start_services: true,
+                auto_update: None,
             },
         )
         .expect("install");
@@ -591,6 +652,7 @@ mod tests {
         assert!(!report.dry_run);
         assert!(report.services_started);
         assert!(!report.web_service_enabled);
+        assert!(report.auto_update_enabled);
         assert!(!report.firewall_rules_modified);
         assert!(paths.bin_dir.join("fwguard").is_file());
         assert!(paths.libexec_dir.join("fwguardd").is_file());
@@ -598,7 +660,28 @@ mod tests {
         assert!(paths.libexec_dir.join("fwguard-web").is_file());
         assert!(paths.systemd_dir.join("fwguardd.service").is_file());
         assert!(paths.systemd_dir.join("fwguard-recovery.timer").is_file());
+        assert!(paths.systemd_dir.join("fwguard-updater.timer").is_file());
+        assert!(paths.systemd_dir.join("fwguard-updater.service").is_file());
+        assert!(paths.updater_config_file().is_file());
         assert!(paths.recovery_dir.is_dir());
+
+        // Verify `--no-auto-update` explicitly disables auto-update cleanly.
+        let report_off = execute_install(
+            &ctx,
+            &InstallOptions {
+                from_dir: src,
+                checksums_file: None,
+                paths: paths.clone(),
+                plan: false,
+                manage_system_accounts: false,
+                start_services: false,
+                auto_update: Some(false),
+            },
+        )
+        .expect("install opt-out");
+        assert!(!report_off.auto_update_enabled);
+        let (persisted, _) = crate::update::load_updater_config(&paths).unwrap();
+        assert!(!persisted.auto_update_enabled);
 
         // Verify no mutating `nft -f` or `flush` happened during install!
         assert!(runner
@@ -632,6 +715,7 @@ mod tests {
                 plan: false,
                 manage_system_accounts: true,
                 start_services: true,
+                auto_update: None,
             },
         )
         .expect_err("non-root must fail");

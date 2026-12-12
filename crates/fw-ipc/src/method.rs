@@ -47,11 +47,15 @@ pub enum Method {
     ConfigValidate,
     /// Query the audit log.
     AuditQuery,
+    /// Inspect auto-update configuration and status.
+    UpdateStatus,
+    /// Enable, disable, or configure automatic updates.
+    UpdateConfigure,
 }
 
 impl Method {
     /// Every known method.
-    pub const ALL: [Method; 20] = [
+    pub const ALL: [Method; 22] = [
         Method::SystemStatus,
         Method::SystemDoctor,
         Method::SystemListeners,
@@ -72,6 +76,8 @@ impl Method {
         Method::FeedsRefresh,
         Method::ConfigValidate,
         Method::AuditQuery,
+        Method::UpdateStatus,
+        Method::UpdateConfigure,
     ];
 
     /// Stable wire name.
@@ -97,6 +103,8 @@ impl Method {
             Self::FeedsRefresh => "feeds.refresh",
             Self::ConfigValidate => "config.validate",
             Self::AuditQuery => "audit.query",
+            Self::UpdateStatus => "update.status",
+            Self::UpdateConfigure => "update.configure",
         }
     }
 
@@ -124,13 +132,15 @@ impl Method {
             | Self::IpList
             | Self::DetectorsStatus
             | Self::EventsQuery
-            | Self::TrafficLogs => Role::Viewer,
+            | Self::TrafficLogs
+            | Self::UpdateStatus => Role::Viewer,
             Self::PolicyValidate | Self::IpMutate => Role::Operator,
             Self::PolicyApply
             | Self::PolicyConfirm
             | Self::ProfileApply
             | Self::FeedsRefresh
-            | Self::ConfigValidate => Role::Admin,
+            | Self::ConfigValidate
+            | Self::UpdateConfigure => Role::Admin,
             Self::PolicyRollback | Self::AuditQuery => Role::RecoveryAdmin,
         }
     }
@@ -145,6 +155,7 @@ impl Method {
                 | Self::ProfileApply
                 | Self::IpMutate
                 | Self::FeedsRefresh
+                | Self::UpdateConfigure
         )
     }
 

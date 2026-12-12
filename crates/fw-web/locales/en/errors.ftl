@@ -26,3 +26,5 @@ msg-ip-saved = IP access list updated.
 msg-sensitivity-saved = SSH Shield detection sensitivity updated.
 msg-login-path-saved = Secret 8-character admin login path updated immediately.
 msg-password-saved = Administrator password updated securely.
+msg-auto-update-enabled = Automatic updates turned ON (fwguard-updater.timer enabled).
+msg-auto-update-disabled = Automatic updates turned OFF (fwguard-updater.timer disabled).

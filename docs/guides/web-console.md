@@ -116,3 +116,12 @@ On the **Live Traffic Logs** (`/logs`) view, `fwguard-web` resolves country code
 To supply a full sorted IPv4 TSV/CSV database (`start_u32\tend_u32\tCC`):
 - Place it at `/usr/share/fwguard/geoip-country.tsv` or `/var/lib/fwguard/geoip-country.tsv`, or
 - Set `FWGUARD_GEOIP_DB=/path/to/geoip-country.tsv`.
+
+---
+
+## 7. Panel Settings & Auto-Update Toggle (`/settings`)
+
+Under **Panel Settings** (`/settings`), an authenticated administrator can:
+- Inspect, customize, or rotate the secret 8-character login slug (`/abcdefgh`) live.
+- Rotate the Argon2id administrator password.
+- View the active FWGuard version, `fwguard-updater.timer` status, and switch **Automatic Updates ON or OFF** (`POST /settings/auto-update` backed by `fwguardd` IPC `update.configure`).

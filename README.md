@@ -18,6 +18,7 @@
   - `fwguard-recovery` runs independently with zero dependency on `fwguardd`, SQLite, or networking.
   - `fwguard-web` runs unprivileged (`fwguard-web` user), defaults strictly to loopback (`127.0.0.1:8448`), enforces Argon2id auth, an 8-character stealth login slug, constant-time CSRF tokens, and optional Rustls TLS 1.3.
 - **OpenSSH Intrusion Defense:** Bounded `journald` and symlink-safe file tailers with linear-time parsing, deduplication, sliding-window thresholds, repeat-offender escalation, and automatic exemption for active SSH management peers.
+- **Verified Self-Updates & ON/OFF Toggle:** Optional pure-Rust auto-updater (`fwguard update`, `fwguard-updater.timer`, and Web UI `/settings` switch) enforcing HTTPS allowlists, dual-layer `SHA256SUMS` verification, recovery-lock checks, and automatic rollback if `fwguardd` health fails.
 
 ---
 
@@ -86,7 +87,8 @@ curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard-l
   && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
   && sha256sum --ignore-missing -c SHA256SUMS \
   && tar -xzf fwguard-linux-x86_64.tar.gz \
-  && sudo ./fwguard-linux-x86_64/fwguard install
+  && # Pass `--no-auto-update` if you prefer manual updates (`fwguard update disable|enable` later)
+sudo ./fwguard-linux-x86_64/fwguard install
 ```
 
 ### 2. Build and Test Locally

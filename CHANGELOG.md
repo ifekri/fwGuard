@@ -14,8 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **OpenSSH intrusion detector** in `fw-detectors` with bounded `journald` and symlink-safe file tailers, linear-time ReDoS-safe log parsing, sliding-window deduplication, repeat-offender escalation, and protected management peer exemptions.
 - **Curated protection profiles** in `fw-policy`: `observe`, `ssh-shield`, `web-server`, `web-tls-only`, and `mail-server`, automatically preserving discovered non-standard SSH ports and active SSH client peers.
 - **Unprivileged Rust SSR Web Console (`fwguard-web`)** with Argon2id local admin enrollment, 8-character stealth login slug, constant-time CSRF protection, login rate limiting, optional TLS 1.3 (`rustls` + `rcgen`), offline GeoIP country lookup, and SSE live traffic stream on `/logs`.
-- **Systemd hardening units** under `packaging/systemd/` (`fwguardd.service`, `fwguard-recovery.service`, `fwguard-recovery.timer`, `fwguard-web.service`).
-- **Pure-Rust installer and release pipeline** via `fw-installer` (`fwguard install`, `fwguard uninstall`), checksum verification (`SHA256SUMS`), and [`.github/workflows/release.yml`](.github/workflows/release.yml) building `.tar.gz` and `.deb` release artifacts.
+- **Systemd hardening units** under `packaging/systemd/` (`fwguardd.service`, `fwguard-recovery.service`, `fwguard-recovery.timer`, `fwguard-web.service`, `fwguard-updater.service`, `fwguard-updater.timer`).
+- **Pure-Rust installer, self-updater, and PR-to-Release pipeline** via `fw-installer` (`fwguard install`, `fwguard uninstall`, `fwguard update check|apply|enable|disable|status`), HTTPS GitHub host allowlist + dual-layer `SHA256SUMS` verification + automatic rollback on daemon restart failure, Web UI `/settings` Auto-Update ON/OFF toggle, and [`.github/workflows/release.yml`](.github/workflows/release.yml) + [`.github/workflows/prepare-release-pr.yml`](.github/workflows/prepare-release-pr.yml).
 - **Repository documentation and community files**: English `README.md`, operator guides under `docs/guides/`, `LICENSE-MIT`, `LICENSE-APACHE`, `SECURITY.md`, `CONTRIBUTING.md`, and GitHub templates.
 
 ### Changed

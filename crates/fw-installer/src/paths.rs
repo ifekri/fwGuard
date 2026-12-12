@@ -63,6 +63,16 @@ impl InstallPaths {
     pub fn is_system_default(&self) -> bool {
         self.root_prefix.is_none()
     }
+
+    /// Persistent auto-updater configuration path (`/etc/fwguard/updater.json`).
+    pub fn updater_config_file(&self) -> PathBuf {
+        self.etc_dir.join("updater.json")
+    }
+
+    /// Optional GitHub API bearer token file (`0600`) for private repositories/forks.
+    pub fn github_token_file(&self) -> PathBuf {
+        self.etc_dir.join("github-token")
+    }
 }
 
 /// Ensure `path` is a real non-symlink directory, creating it if absent and applying `mode` on Unix.

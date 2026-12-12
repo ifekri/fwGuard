@@ -94,6 +94,7 @@ pub fn build_router(state: Arc<WebState>) -> Router {
             post(settings_login_path_rotate_post),
         )
         .route("/settings/password", post(settings_password_post))
+        .route("/settings/auto-update", post(settings_auto_update_post))
         .route("/:slug", get(login_slug_get).post(login_slug_post))
         .with_state(state)
 }
@@ -1682,11 +1683,22 @@ async fn settings_get(
     let dark = resolve_dark(&headers);
     let status = fetch_status(&state);
     let slug = state.config.login_slug();
+    let update_status = state
+        .backend
+        .call(Method::UpdateStatus, None, json!({}))
+        .unwrap_or_else(|_| json!({}));
     let host_hdr = headers
         .get(header::HOST)
         .and_then(|v| v.to_str().ok())
         .filter(|h| !h.is_empty() && !h.contains('\r') && !h.contains('\n'));
-    let body = pages::render_settings(&state.i18n, loc, &session.csrf_token, &slug, host_hdr);
+    let body = pages::render_settings(
+        &state.i18n,
+        loc,
+        &session.csrf_token,
+        &slug,
+        host_hdr,
+        &update_status,
+    );
     let ok_msg = q.ok.as_deref().and_then(|k| state.i18n.t_known(loc, k));
     let err_msg = q.err.as_deref().and_then(|k| state.i18n.t_known(loc, k));
     html_response(
@@ -1807,6 +1819,62 @@ async fn settings_password_post(
         Ok(()) => redirect_with_flash(
             "/settings",
             Some("msg-password-saved"),
+            None,
+            state.tls_enabled,
+        ),
+        Err(err) => redirect_with_flash(
+            "/settings",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+struct AutoUpdateForm {
+    csrf_token: String,
+    enabled: String,
+}
+
+async fn settings_auto_update_post(
+    State(state): State<Arc<WebState>>,
+    headers: HeaderMap,
+    Form(form): Form<AutoUpdateForm>,
+) -> Response {
+    let Some(session) = require_session(&state, &headers) else {
+        return stealth_not_found(state.tls_enabled);
+    };
+    if !validate_post_security(&headers, &session, &form.csrf_token) {
+        return with_security_headers(
+            (StatusCode::FORBIDDEN, "CSRF validation failed").into_response(),
+            state.tls_enabled,
+        );
+    }
+    let enabled = match form.enabled.trim() {
+        "true" | "1" | "on" => true,
+        "false" | "0" | "off" => false,
+        _ => {
+            return redirect_with_flash(
+                "/settings",
+                None,
+                Some("err-invalid-argument"),
+                state.tls_enabled,
+            )
+        }
+    };
+    match state.backend.call(
+        Method::UpdateConfigure,
+        None,
+        json!({ "auto_update_enabled": enabled }),
+    ) {
+        Ok(_) => redirect_with_flash(
+            "/settings",
+            Some(if enabled {
+                "msg-auto-update-enabled"
+            } else {
+                "msg-auto-update-disabled"
+            }),
             None,
             state.tls_enabled,
         ),

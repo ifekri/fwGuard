@@ -14,6 +14,7 @@ use fw_core::domain::{
 use fw_core::error::{ErrorCode, FwError};
 use fw_core::ids::{EntryId, PolicyRevisionId, TransactionId};
 use fw_core::redact::RedactedString;
+use fw_core::updater::{validate_repo_slug, SemVer, UpdaterConfig};
 use fw_detectors::{
     proposal_to_ip_entry, DetectorConfig, DetectorDecision, ExemptionSet, LogBatch, SshDetector,
 };
@@ -47,8 +48,12 @@ pub struct DaemonConfig {
     pub auth_policy: AuthPolicy,
     /// Default confirmation window in seconds (`60..=300`).
     pub default_confirm_window_secs: u64,
-    /// Initial SSH detector configuration.
+    /// Discovery and detector configuration.
     pub detector: DetectorConfig,
+    /// Optional host auto-updater config path (`/etc/fwguard/updater.json`).
+    pub updater_config_path: Option<PathBuf>,
+    /// Whether `update.configure` manages the `fwguard-updater.timer` systemd unit.
+    pub manage_updater_timer: bool,
 }
 
 impl Default for DaemonConfig {
@@ -59,6 +64,8 @@ impl Default for DaemonConfig {
             auth_policy: AuthPolicy::default(),
             default_confirm_window_secs: DEFAULT_CONFIRM_WINDOW_SECS,
             detector: DetectorConfig::default(),
+            updater_config_path: None,
+            manage_updater_timer: false,
         }
     }
 }
@@ -249,6 +256,10 @@ impl DaemonState {
             Method::EventsQuery => self.handle_events_query(&req.params),
             Method::TrafficLogs => self.handle_traffic_logs(ctx, &req.params),
             Method::AuditQuery => self.handle_audit_query(&req.params),
+            Method::UpdateStatus => self.handle_update_status(ctx),
+            Method::UpdateConfigure => {
+                self.handle_update_configure(ctx, &actor, req.request_id, &req.params)
+            }
             Method::FeedsRefresh | Method::ConfigValidate => Err(FwError::new(
                 ErrorCode::FeatureNotAvailable,
                 "method is reserved for a later phase",
@@ -1046,6 +1057,145 @@ impl DaemonState {
         }))
     }
 
+    fn load_updater_config(&self) -> Result<(UpdaterConfig, bool), FwError> {
+        if let Some(path) = self.config.updater_config_path.as_deref() {
+            match std::fs::symlink_metadata(path) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() || !meta.is_file() {
+                        return Err(FwError::new(
+                            ErrorCode::VerificationFailed,
+                            "updater config path must be a regular non-symlink file",
+                        ));
+                    }
+                    if meta.len() > 1024 * 1024 {
+                        return Err(FwError::new(
+                            ErrorCode::MessageTooLarge,
+                            "updater config file exceeds maximum size",
+                        ));
+                    }
+                    let bytes = std::fs::read(path).map_err(|_| {
+                        FwError::new(
+                            ErrorCode::StorageUnavailable,
+                            "could not read updater config file",
+                        )
+                    })?;
+                    let mut cfg: UpdaterConfig = serde_json::from_slice(&bytes).map_err(|_| {
+                        FwError::new(
+                            ErrorCode::VerificationFailed,
+                            "updater config file contains invalid JSON",
+                        )
+                    })?;
+                    cfg.normalize()?;
+                    return Ok((cfg, true));
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => {
+                    return Err(FwError::new(
+                        ErrorCode::StorageUnavailable,
+                        "could not inspect updater config file",
+                    ));
+                }
+            }
+        }
+        if let Some(record) = self.store.get_setting("updater.config")? {
+            if let Ok(mut cfg) = serde_json::from_str::<UpdaterConfig>(&record.value_json) {
+                cfg.normalize()?;
+                return Ok((cfg, true));
+            }
+        }
+        Ok((UpdaterConfig::default(), false))
+    }
+
+    fn handle_update_status(&self, ctx: &DaemonContext<'_>) -> Result<Value, FwError> {
+        let (cfg, existed) = self.load_updater_config()?;
+        let timer_state = if self.config.manage_updater_timer {
+            probe_updater_timer_state(ctx.runner)
+        } else if cfg.auto_update_enabled {
+            "enabled".to_owned()
+        } else {
+            "disabled".to_owned()
+        };
+        Ok(json!({
+            "current_version": SemVer::running().to_string(),
+            "auto_update_enabled": cfg.auto_update_enabled,
+            "config_exists": existed,
+            "repository": cfg.repository,
+            "allow_prerelease": cfg.allow_prerelease,
+            "check_interval_hours": cfg.check_interval_hours,
+            "timer_unit": "fwguard-updater.timer",
+            "timer_state": timer_state,
+            "last_checked_utc": cfg.last_checked_utc,
+            "last_known_version": cfg.last_known_version,
+            "last_updated_utc": cfg.last_updated_utc,
+            "last_result": cfg.last_result,
+        }))
+    }
+
+    fn handle_update_configure(
+        &mut self,
+        ctx: &DaemonContext<'_>,
+        actor: &ActorId,
+        request_id: Uuid,
+        params: &Value,
+    ) -> Result<Value, FwError> {
+        let enabled = params
+            .get("auto_update_enabled")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| {
+                FwError::invalid(
+                    "auto_update_enabled",
+                    "auto_update_enabled boolean is required",
+                )
+            })?;
+
+        let (mut cfg, _) = self.load_updater_config()?;
+        cfg.auto_update_enabled = enabled;
+        if let Some(repo) = params.get("repository").and_then(Value::as_str) {
+            cfg.repository = validate_repo_slug(repo)?;
+        }
+        if let Some(allow_pre) = params.get("allow_prerelease").and_then(Value::as_bool) {
+            cfg.allow_prerelease = allow_pre;
+        }
+        if let Some(hours) = params.get("check_interval_hours").and_then(Value::as_u64) {
+            cfg.check_interval_hours = u32::try_from(hours).unwrap_or(u32::MAX);
+        }
+        cfg.last_result = Some(if enabled {
+            "auto-update enabled via administrator setting".to_owned()
+        } else {
+            "auto-update disabled via administrator setting".to_owned()
+        });
+        cfg.normalize()?;
+
+        let now_str = rfc3339(ctx.clock.now_utc());
+        let encoded = serde_json::to_string(&cfg).map_err(|_| {
+            FwError::new(ErrorCode::InternalError, "failed to encode updater config")
+        })?;
+        self.store
+            .put_setting("updater.config", &encoded, &now_str)?;
+
+        if let Some(path) = self.config.updater_config_path.as_deref() {
+            write_updater_config_atomic(path, &cfg)?;
+        }
+        if self.config.manage_updater_timer {
+            toggle_updater_timer(ctx.runner, enabled)?;
+        }
+
+        self.record_audit(
+            ctx.clock,
+            actor,
+            Some(request_id),
+            "update.configure",
+            Some(self.current_revision),
+            None,
+            vec![format!("auto_update={enabled}")],
+            Outcome::Success,
+            None,
+            Some(if enabled { "enabled" } else { "disabled" }),
+        )?;
+
+        self.handle_update_status(ctx)
+    }
+
     fn recovery_engine<'a>(&self, ctx: &'a DaemonContext<'a>) -> RecoveryEngine<'a> {
         RecoveryEngine::new(&self.config.recovery_dir, ctx.runner, ctx.timer)
     }
@@ -1137,6 +1287,100 @@ fn actor_from_creds(creds: &PeerCredentials) -> ActorId {
 
 fn rfc3339(dt: chrono::DateTime<chrono::Utc>) -> String {
     dt.to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+fn write_updater_config_atomic(path: &std::path::Path, cfg: &UpdaterConfig) -> Result<(), FwError> {
+    if let Ok(meta) = std::fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() {
+            return Err(FwError::new(
+                ErrorCode::VerificationFailed,
+                "refusing to write updater config over a symlink",
+            ));
+        }
+    }
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|_| {
+                FwError::new(
+                    ErrorCode::StorageUnavailable,
+                    "could not create updater config directory",
+                )
+            })?;
+        }
+    }
+    let bytes = serde_json::to_vec_pretty(cfg)
+        .map_err(|_| FwError::new(ErrorCode::InternalError, "failed to encode updater config"))?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, bytes).map_err(|_| {
+        FwError::new(
+            ErrorCode::StorageUnavailable,
+            "could not write temporary updater config file",
+        )
+    })?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644));
+    }
+    std::fs::rename(&tmp, path).map_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+        FwError::new(
+            ErrorCode::StorageUnavailable,
+            "could not atomically replace updater config file",
+        )
+    })?;
+    Ok(())
+}
+
+fn probe_updater_timer_state(runner: &dyn CommandRunner) -> String {
+    for prog in fw_platform::discovery::SYSTEMCTL_PATHS {
+        match runner.run(
+            std::path::Path::new(prog),
+            &["is-active", "fwguard-updater.timer"],
+        ) {
+            Ok(out) => {
+                let s = out.stdout.trim();
+                if !s.is_empty() {
+                    return s.to_owned();
+                }
+                return if out.success() {
+                    "active".to_owned()
+                } else {
+                    "inactive".to_owned()
+                };
+            }
+            Err(err) if err.code() == ErrorCode::UnsupportedCapability => continue,
+            Err(_) => break,
+        }
+    }
+    "unavailable".to_owned()
+}
+
+fn toggle_updater_timer(runner: &dyn CommandRunner, enabled: bool) -> Result<(), FwError> {
+    let args: &[&str] = if enabled {
+        &["enable", "--now", "fwguard-updater.timer"]
+    } else {
+        &["disable", "--now", "fwguard-updater.timer"]
+    };
+    let mut last_err = None;
+    for prog in fw_platform::discovery::SYSTEMCTL_PATHS {
+        match runner.run(std::path::Path::new(prog), args) {
+            Ok(out) => {
+                if !enabled || out.success() {
+                    return Ok(());
+                }
+                return Err(FwError::new(
+                    ErrorCode::ApplyFailed,
+                    "failed to toggle fwguard-updater.timer via systemctl",
+                ));
+            }
+            Err(err) if err.code() == ErrorCode::UnsupportedCapability => last_err = Some(err),
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| {
+        FwError::new(ErrorCode::UnsupportedCapability, "systemctl is unavailable")
+    }))
 }
 
 #[cfg(test)]
@@ -1341,6 +1585,86 @@ mod tests {
         assert_eq!(bans[0].source_ip, "203.0.113.99");
         assert_eq!(state.store().list_active_bans(10).unwrap().len(), 1);
         assert_eq!(state.store().recent_security_events(10).unwrap().len(), 5);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn admin_can_toggle_auto_update_and_viewer_is_rejected() {
+        let (mut state, runner, probe, clock, dir) = test_env("upd");
+        let cfg_file = dir.join("updater.json");
+        state.config.updater_config_path = Some(cfg_file.clone());
+        state.config.manage_updater_timer = true;
+        runner.on(
+            "/usr/bin/systemctl enable --now fwguard-updater.timer",
+            FakeResponse::ok(""),
+        );
+        runner.on(
+            "/usr/bin/systemctl disable --now fwguard-updater.timer",
+            FakeResponse::ok(""),
+        );
+        runner.on(
+            "/usr/bin/systemctl is-active fwguard-updater.timer",
+            FakeResponse::ok("active\n"),
+        );
+
+        let timer = OkTimer;
+        let ctx = DaemonContext {
+            runner: &runner,
+            probe: &probe,
+            timer: &timer,
+            clock: &clock,
+        };
+        let viewer = PeerCredentials::new(1000, 1000, vec![]);
+        let admin = PeerCredentials::new(0, 0, vec![]);
+
+        // Viewer cannot toggle auto-update.
+        let denied = state.handle_request(
+            &ctx,
+            Some(&viewer),
+            &RequestEnvelope::new(
+                Method::UpdateConfigure,
+                json!({"auto_update_enabled": true}),
+            ),
+        );
+        assert!(!denied.ok);
+        assert_eq!(denied.error.unwrap().code, "FORBIDDEN");
+
+        // Admin enables auto-update -> persisted to disk & SQLite, systemd timer started.
+        let on_resp = state.handle_request(
+            &ctx,
+            Some(&admin),
+            &RequestEnvelope::new(
+                Method::UpdateConfigure,
+                json!({"auto_update_enabled": true}),
+            ),
+        );
+        assert!(on_resp.ok, "enable failed: {on_resp:?}");
+        assert_eq!(
+            on_resp.result.as_ref().unwrap()["auto_update_enabled"],
+            true
+        );
+        assert!(cfg_file.is_file());
+
+        // Admin disables auto-update.
+        let off_resp = state.handle_request(
+            &ctx,
+            Some(&admin),
+            &RequestEnvelope::new(
+                Method::UpdateConfigure,
+                json!({"auto_update_enabled": false}),
+            ),
+        );
+        assert!(off_resp.ok, "disable failed: {off_resp:?}");
+        assert_eq!(off_resp.result.unwrap()["auto_update_enabled"], false);
+        assert!(runner
+            .calls()
+            .iter()
+            .any(|c| c.contains("enable --now fwguard-updater.timer")));
+        assert!(runner
+            .calls()
+            .iter()
+            .any(|c| c.contains("disable --now fwguard-updater.timer")));
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

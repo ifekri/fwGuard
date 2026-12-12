@@ -12,6 +12,7 @@ pub mod hash;
 pub mod ids;
 pub mod ports;
 pub mod redact;
+pub mod updater;
 
 pub use addr::{AddressFamily, IpNetValue, IpRange};
 pub use clock::{Clock, FixedClock, SystemClock};

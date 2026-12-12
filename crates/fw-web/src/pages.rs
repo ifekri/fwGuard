@@ -1332,13 +1332,14 @@ pub fn render_doctor(i18n: &I18n, loc: Locale, report: &Value) -> String {
     )
 }
 
-/// 9) Panel Settings (`GET /settings`) — Secret 8-char login path & password rotation.
+/// 9) Panel Settings (`GET /settings`) — Secret 8-char login path, password rotation, and auto-update toggle.
 pub fn render_settings(
     i18n: &I18n,
     loc: Locale,
     csrf: &str,
     login_slug: &str,
     host_display: Option<&str>,
+    update_status: &Value,
 ) -> String {
     let path_str = format!("/{login_slug}");
     let full_url = host_display.map(|h| format!("https://{h}/{login_slug}"));
@@ -1346,6 +1347,58 @@ pub fn render_settings(
         Some(u) => tech(&u),
         None => tech(&path_str),
     };
+
+    let auto_enabled = update_status["auto_update_enabled"]
+        .as_bool()
+        .unwrap_or(false);
+    let version_str = update_status["current_version"]
+        .as_str()
+        .unwrap_or(env!("CARGO_PKG_VERSION"));
+    let repo_str = update_status["repository"]
+        .as_str()
+        .unwrap_or("ifekri/fwGuard");
+    let interval_hrs = update_status["check_interval_hours"].as_u64().unwrap_or(6);
+    let timer_unit = update_status["timer_unit"]
+        .as_str()
+        .unwrap_or("fwguard-updater.timer");
+    let timer_state = update_status["timer_state"].as_str().unwrap_or("unknown");
+    let last_result = update_status["last_result"].as_str();
+
+    let (upd_badge, next_enabled_val, toggle_btn_lbl, toggle_icon) = if auto_enabled {
+        (
+            ui::badge_dot(&i18n.t(loc, "settings-updates-on"), Tone::Success),
+            "false",
+            i18n.t(loc, "settings-updates-disable-btn"),
+            svg("ban"),
+        )
+    } else {
+        (
+            ui::badge_dot(&i18n.t(loc, "settings-updates-off"), Tone::Neutral),
+            "true",
+            i18n.t(loc, "settings-updates-enable-btn"),
+            svg("check-circle"),
+        )
+    };
+    let mut upd_rows = format!(
+        "{}{}{}{}{}",
+        ui::data_row(&i18n.t(loc, "settings-updates-version"), &tech(version_str)),
+        ui::data_row(&i18n.t(loc, "settings-updates-status"), &upd_badge),
+        ui::data_row(&i18n.t(loc, "settings-updates-repo"), &tech(repo_str)),
+        ui::data_row(
+            &i18n.t(loc, "settings-updates-interval"),
+            &tech(&format!("{interval_hrs}h")),
+        ),
+        ui::data_row(
+            &i18n.t(loc, "settings-updates-timer"),
+            &tech(&format!("{timer_unit} ({timer_state})")),
+        ),
+    );
+    if let Some(res) = last_result {
+        upd_rows.push_str(&ui::data_row(
+            &i18n.t(loc, "settings-updates-last-result"),
+            &escape_html(res),
+        ));
+    }
 
     format!(
         r#"<div class="page-header">
@@ -1355,51 +1408,66 @@ pub fn render_settings(
   </div>
 </div>
 
-<section class="grid-2">
-  <article class="card">
-    <div>
-      <h2 class="card-title">{key_icon}<span>{lp_title}</span></h2>
-      <p class="note-sm">{lp_sub}</p>
-    </div>
-    <div class="slug-preview">
-      <span class="muted">{cur_lbl}:</span>
-      {url_pill}
-    </div>
-    <form method="post" action="/settings/login-path" class="stack-sm">
-      <input type="hidden" name="csrf_token" value="{csrf_esc}">
-      <div class="field">
-        {new_lbl_html}
-        <input class="input mono" dir="ltr" id="login_slug" name="login_slug" value="{slug_esc}" minlength="8" maxlength="8" pattern="[A-Za-z0-9]{{8}}" placeholder="{ph}" required>
+<section class="stack">
+  <div class="grid-2">
+    <article class="card">
+      <div>
+        <h2 class="card-title">{key_icon}<span>{lp_title}</span></h2>
+        <p class="note-sm">{lp_sub}</p>
       </div>
-      <div class="row-wrap">
-        <button class="btn btn-primary" type="submit">{ok_icon}<span>{save_btn}</span></button>
+      <div class="slug-preview">
+        <span class="muted">{cur_lbl}:</span>
+        {url_pill}
       </div>
-    </form>
-    {div}
-    <form method="post" action="/settings/login-path/rotate">
-      <input type="hidden" name="csrf_token" value="{csrf_esc}">
-      <button class="btn btn-sm" type="submit">{rot_icon}<span>{rot_btn}</span></button>
-    </form>
-  </article>
+      <form method="post" action="/settings/login-path" class="stack-sm">
+        <input type="hidden" name="csrf_token" value="{csrf_esc}">
+        <div class="field">
+          {new_lbl_html}
+          <input class="input mono" dir="ltr" id="login_slug" name="login_slug" value="{slug_esc}" minlength="8" maxlength="8" pattern="[A-Za-z0-9]{{8}}" placeholder="{ph}" required>
+        </div>
+        <div class="row-wrap">
+          <button class="btn btn-primary" type="submit">{ok_icon}<span>{save_btn}</span></button>
+        </div>
+      </form>
+      {div}
+      <form method="post" action="/settings/login-path/rotate">
+        <input type="hidden" name="csrf_token" value="{csrf_esc}">
+        <button class="btn btn-sm" type="submit">{rot_icon}<span>{rot_btn}</span></button>
+      </form>
+    </article>
+
+    <article class="card">
+      <div>
+        <h2 class="card-title">{lock_icon}<span>{pw_title}</span></h2>
+        <p class="note-sm">{pw_sub}</p>
+      </div>
+      <form method="post" action="/settings/password" class="stack-sm">
+        <input type="hidden" name="csrf_token" value="{csrf_esc}">
+        <div class="field">
+          {cur_pw_html}
+          <input class="input" id="current_password" name="current_password" type="password" placeholder="••••••••••••" autocomplete="current-password" required>
+        </div>
+        <div class="field">
+          {new_pw_html}
+          <input class="input" id="new_password" name="new_password" type="password" placeholder="••••••••••••" minlength="10" maxlength="128" autocomplete="new-password" required>
+        </div>
+        <div>
+          <button class="btn" type="submit">{lock_icon}<span>{pw_btn}</span></button>
+        </div>
+      </form>
+    </article>
+  </div>
 
   <article class="card">
     <div>
-      <h2 class="card-title">{lock_icon}<span>{pw_title}</span></h2>
-      <p class="note-sm">{pw_sub}</p>
+      <h2 class="card-title">{upd_icon}<span>{upd_title}</span></h2>
+      <p class="note-sm">{upd_sub}</p>
     </div>
-    <form method="post" action="/settings/password" class="stack-sm">
+    <div class="m-datalist">{upd_rows}</div>
+    <form method="post" action="/settings/auto-update">
       <input type="hidden" name="csrf_token" value="{csrf_esc}">
-      <div class="field">
-        {cur_pw_html}
-        <input class="input" id="current_password" name="current_password" type="password" placeholder="••••••••••••" autocomplete="current-password" required>
-      </div>
-      <div class="field">
-        {new_pw_html}
-        <input class="input" id="new_password" name="new_password" type="password" placeholder="••••••••••••" minlength="10" maxlength="128" autocomplete="new-password" required>
-      </div>
-      <div>
-        <button class="btn" type="submit">{lock_icon}<span>{pw_btn}</span></button>
-      </div>
+      <input type="hidden" name="enabled" value="{next_enabled_val}">
+      <button class="btn" type="submit">{toggle_icon}<span>{toggle_btn_esc}</span></button>
     </form>
   </article>
 </section>"#,
@@ -1428,6 +1496,10 @@ pub fn render_settings(
         ),
         new_pw_html = ui::field_label("new_password", &i18n.t(loc, "settings-new-pass"), true),
         pw_btn = escape_html(&i18n.t(loc, "settings-save-pass-btn")),
+        upd_icon = svg("refresh-cw"),
+        upd_title = escape_html(&i18n.t(loc, "settings-updates-title")),
+        upd_sub = escape_html(&i18n.t(loc, "settings-updates-sub")),
+        toggle_btn_esc = escape_html(&toggle_btn_lbl),
     )
 }
 

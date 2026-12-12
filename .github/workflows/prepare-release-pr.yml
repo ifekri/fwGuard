@@ -1,0 +1,91 @@
+name: prepare-release-pr
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Semantic version bump type'
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+        default: patch
+      exact_version:
+        description: 'Optional explicit version (e.g. 0.2.0), overriding bump type'
+        type: string
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  open-release-pr:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.99.0
+
+      - name: Compute next version and update manifests
+        id: ver
+        run: |
+          set -euo pipefail
+          CURRENT="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          if [ -n "${{ inputs.exact_version }}" ]; then
+            NEXT="${{ inputs.exact_version#v }}"
+          else
+            CORE="${CURRENT%%-*}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "${CORE}"
+            case "${{ inputs.bump }}" in
+              major)
+                NEXT="$((MAJOR + 1)).0.0"
+                ;;
+              minor)
+                NEXT="${MAJOR}.$((MINOR + 1)).0"
+                ;;
+              patch)
+                NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))"
+                ;;
+            esac
+          fi
+
+          if ! [[ "${NEXT}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid target SemVer: ${NEXT}" >&2
+            exit 1
+          fi
+
+          BRANCH="release/v${NEXT}"
+          git checkout -b "${BRANCH}"
+          sed -i "0,/^version = \"${CURRENT}\"/{s/^version = \"${CURRENT}\"/version = \"${NEXT}\"/}" Cargo.toml
+          cargo update --workspace
+          cargo check --workspace --offline || cargo check --workspace
+
+          echo "next=${NEXT}" >> "${GITHUB_OUTPUT}"
+          echo "branch=${BRANCH}" >> "${GITHUB_OUTPUT}"
+
+      - name: Commit and open Release Pull Request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT: ${{ steps.ver.outputs.next }}
+          BRANCH: ${{ steps.ver.outputs.branch }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add Cargo.toml Cargo.lock
+          git commit -m "chore(release): prepare v${NEXT}"
+          git push -u origin "${BRANCH}"
+
+          gh pr create \
+            --base main \
+            --head "${BRANCH}" \
+            --title "chore(release): release v${NEXT}" \
+            --body "Automated release preparation for \`v${NEXT}\`.
+
+Once reviewed, approved, and merged into \`main\`, [\`.github/workflows/release.yml\`](.github/workflows/release.yml) will automatically compile verified binaries (\`x86_64\` & \`aarch64\`), package \`.tar.gz\` and \`.deb\` installers, sign \`SHA256SUMS\` build provenance, and publish the GitHub Release for auto-updating hosts."

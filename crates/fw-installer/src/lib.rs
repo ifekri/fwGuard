@@ -14,9 +14,15 @@ pub mod checksum;
 pub mod install;
 pub mod paths;
 pub mod uninstall;
+pub mod update;
 
 pub use install::{execute_install, plan_install, InstallContext, InstallOptions, InstallReport};
 pub use paths::InstallPaths;
 pub use uninstall::{
     execute_uninstall, plan_uninstall, UninstallOptions, UninstallPolicyAction, UninstallReport,
+};
+pub use update::{
+    apply_update, check_for_update, get_update_status, load_updater_config, save_updater_config,
+    set_auto_update, GitHubReleaseClient, ReleaseClient, SemVer, UpdateApplyOptions,
+    UpdateApplyReport, UpdateCheckReport, UpdateStatusReport, UpdaterConfig,
 };

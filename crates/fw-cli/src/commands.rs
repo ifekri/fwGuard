@@ -12,8 +12,9 @@ use fw_core::addr::{parse_ip, AddressFamily};
 use fw_core::domain::{Direction, Protocol};
 use fw_core::error::{ErrorCode, FwError};
 use fw_installer::{
-    execute_install, execute_uninstall, InstallContext, InstallOptions, InstallPaths,
-    UninstallOptions, UninstallPolicyAction,
+    apply_update, check_for_update, execute_install, execute_uninstall, get_update_status,
+    set_auto_update, GitHubReleaseClient, InstallContext, InstallOptions, InstallPaths,
+    ReleaseClient, UninstallOptions, UninstallPolicyAction, UpdateApplyOptions, UpdateStatusReport,
 };
 use fw_ipc::envelope::{RequestEnvelope, ResponseEnvelope};
 use fw_ipc::method::Method;
@@ -1020,6 +1021,7 @@ pub fn install_host(
     root: Option<&Path>,
     plan: bool,
     no_start: bool,
+    auto_update: Option<bool>,
     json_out: bool,
     now: DateTime<Utc>,
 ) -> Result<CommandOutput, FwError> {
@@ -1060,6 +1062,7 @@ pub fn install_host(
         plan,
         manage_system_accounts: !is_staging,
         start_services: !no_start && !is_staging,
+        auto_update,
     };
     let report = execute_install(&ctx, &opts)?;
     if json_out {
@@ -1084,6 +1087,10 @@ pub fn install_host(
     text.push_str(&format!(
         "  web console enabled: {}\n",
         report.web_service_enabled
+    ));
+    text.push_str(&format!(
+        "  auto-update enabled: {}\n",
+        report.auto_update_enabled
     ));
     text.push_str("  binaries:\n");
     for art in &report.artifacts {
@@ -1171,6 +1178,308 @@ pub fn uninstall_host(
     for w in &report.warnings {
         text.push_str(&format!("  warning: {w}\n"));
     }
+    Ok(CommandOutput::ok(text))
+}
+
+fn resolve_paths(root: Option<&Path>) -> InstallPaths {
+    match root {
+        Some(r) => InstallPaths::under_root(r),
+        None => InstallPaths::system_default(),
+    }
+}
+
+/// `fwguard update status`: show running version, ON/OFF auto-update toggle, and timer status.
+pub fn update_status(
+    transport: &dyn IpcTransport,
+    runner: &dyn CommandRunner,
+    root: Option<&Path>,
+    json_out: bool,
+) -> Result<CommandOutput, FwError> {
+    let report: UpdateStatusReport = if root.is_none() {
+        let req = RequestEnvelope::new(Method::UpdateStatus, json!({}));
+        match transport.send(&req) {
+            Ok(resp) if resp.ok => {
+                if let Some(val) = resp.result {
+                    serde_json::from_value(val).unwrap_or_else(|_| {
+                        get_update_status(runner, &InstallPaths::system_default()).unwrap()
+                    })
+                } else {
+                    get_update_status(runner, &InstallPaths::system_default())?
+                }
+            }
+            _ => get_update_status(runner, &InstallPaths::system_default())?,
+        }
+    } else {
+        get_update_status(runner, &resolve_paths(root))?
+    };
+
+    if json_out {
+        return Ok(CommandOutput::ok(render_json(&report)?));
+    }
+    Ok(CommandOutput::ok(format_update_status(&report)))
+}
+
+fn format_update_status(report: &UpdateStatusReport) -> String {
+    let toggle = if report.auto_update_enabled {
+        "ON (enabled)"
+    } else {
+        "OFF (disabled)"
+    };
+    let mut text = String::new();
+    text.push_str(&format!("FWGuard Updater ({})\n", report.current_version));
+    text.push_str(&format!("  auto-update: {toggle}\n"));
+    text.push_str(&format!("  repository: {}\n", report.repository));
+    text.push_str(&format!(
+        "  check interval: every {}h\n",
+        report.check_interval_hours
+    ));
+    text.push_str(&format!(
+        "  systemd timer ({}): {}\n",
+        report.timer_unit, report.timer_state
+    ));
+    if let Some(ts) = &report.last_checked_utc {
+        text.push_str(&format!("  last checked: {ts}\n"));
+    }
+    if let Some(ver) = &report.last_known_version {
+        text.push_str(&format!("  latest known version: {ver}\n"));
+    }
+    if let Some(ts) = &report.last_updated_utc {
+        text.push_str(&format!("  last updated: {ts}\n"));
+    }
+    if let Some(res) = &report.last_result {
+        text.push_str(&format!("  last result: {res}\n"));
+    }
+    text
+}
+
+/// `fwguard update enable` / `disable`: toggle automatic updates ON or OFF persistently.
+#[allow(clippy::too_many_arguments)]
+pub fn update_set_enabled(
+    transport: &dyn IpcTransport,
+    runner: &dyn CommandRunner,
+    probe: &dyn ProbeSource,
+    root: Option<&Path>,
+    enabled: bool,
+    repo: Option<&str>,
+    interval_hours: Option<u32>,
+    json_out: bool,
+    now: DateTime<Utc>,
+) -> Result<CommandOutput, FwError> {
+    let paths = resolve_paths(root);
+    let is_staging = !paths.is_system_default();
+
+    // When non-root tries to toggle live system settings, try authenticated fwguardd IPC first.
+    if !is_staging && !current_euid_is_root() {
+        let mut params = json!({ "auto_update_enabled": enabled });
+        if let Some(r) = repo {
+            params["repository"] = json!(r);
+        }
+        if let Some(h) = interval_hours {
+            params["check_interval_hours"] = json!(h);
+        }
+        let req = RequestEnvelope::new(Method::UpdateConfigure, params);
+        if let Ok(resp) = transport.send(&req) {
+            if resp.ok {
+                if let Some(val) = resp.result {
+                    let report: UpdateStatusReport = serde_json::from_value(val).map_err(|_| {
+                        FwError::new(
+                            ErrorCode::InternalError,
+                            "malformed update status from daemon",
+                        )
+                    })?;
+                    if json_out {
+                        return Ok(CommandOutput::ok(render_json(&report)?));
+                    }
+                    return Ok(CommandOutput::ok(format_update_status(&report)));
+                }
+            } else if let Some(err) = resp.error {
+                return Err(err.to_error());
+            }
+        }
+    }
+
+    let ctx = InstallContext {
+        runner,
+        probe,
+        now_utc: now,
+        is_linux: cfg!(target_os = "linux"),
+        is_root: current_euid_is_root(),
+    };
+    let report = set_auto_update(&ctx, &paths, enabled, repo, interval_hours, !is_staging)?;
+
+    // Best-effort sync to live fwguardd SQLite setting/audit log when running on host.
+    if !is_staging {
+        let mut params = json!({ "auto_update_enabled": enabled });
+        if let Some(r) = repo {
+            params["repository"] = json!(r);
+        }
+        if let Some(h) = interval_hours {
+            params["check_interval_hours"] = json!(h);
+        }
+        let _ = transport.send(&RequestEnvelope::new(Method::UpdateConfigure, params));
+    }
+
+    if json_out {
+        return Ok(CommandOutput::ok(render_json(&report)?));
+    }
+    Ok(CommandOutput::ok(format_update_status(&report)))
+}
+
+/// `fwguard update check`: query GitHub Releases for a newer signed/checksummed build.
+pub fn update_check(
+    runner: &dyn CommandRunner,
+    probe: &dyn ProbeSource,
+    root: Option<&Path>,
+    prerelease: bool,
+    json_out: bool,
+    now: DateTime<Utc>,
+) -> Result<CommandOutput, FwError> {
+    let paths = resolve_paths(root);
+    let client = GitHubReleaseClient::new(&paths)?;
+    update_check_with_client(runner, probe, &paths, &client, prerelease, json_out, now)
+}
+
+/// Testable implementation of `fwguard update check` accepting any [`ReleaseClient`].
+pub fn update_check_with_client(
+    runner: &dyn CommandRunner,
+    probe: &dyn ProbeSource,
+    paths: &InstallPaths,
+    client: &dyn ReleaseClient,
+    prerelease: bool,
+    json_out: bool,
+    now: DateTime<Utc>,
+) -> Result<CommandOutput, FwError> {
+    let ctx = InstallContext {
+        runner,
+        probe,
+        now_utc: now,
+        is_linux: cfg!(target_os = "linux"),
+        is_root: current_euid_is_root(),
+    };
+    let persist = !paths.is_system_default() || current_euid_is_root();
+    let pre_opt = if prerelease { Some(true) } else { None };
+    let report = check_for_update(&ctx, paths, client, pre_opt, persist)?;
+    if json_out {
+        return Ok(CommandOutput::ok(render_json(&report)?));
+    }
+    let mut text = String::new();
+    text.push_str(&format!("current version: {}\n", report.current_version));
+    text.push_str(&format!(
+        "latest version: {} ({})\n",
+        report.latest_version, report.latest_tag
+    ));
+    text.push_str(&format!("update available: {}\n", report.update_available));
+    text.push_str(&format!(
+        "auto-update: {}\n",
+        if report.auto_update_enabled {
+            "ON"
+        } else {
+            "OFF"
+        }
+    ));
+    text.push_str(&format!("release url: {}\n", report.release_url));
+    Ok(CommandOutput::ok(text))
+}
+
+/// `fwguard update apply`: verify SHA-256 checksums and upgrade FWGuard binaries safely.
+#[allow(clippy::too_many_arguments)]
+pub fn update_apply(
+    runner: &dyn CommandRunner,
+    probe: &dyn ProbeSource,
+    root: Option<&Path>,
+    auto_triggered: bool,
+    version: Option<&str>,
+    prerelease: bool,
+    force: bool,
+    plan: bool,
+    json_out: bool,
+    now: DateTime<Utc>,
+) -> Result<CommandOutput, FwError> {
+    let paths = resolve_paths(root);
+    let client = GitHubReleaseClient::new(&paths)?;
+    update_apply_with_client(
+        runner,
+        probe,
+        &paths,
+        &client,
+        auto_triggered,
+        version,
+        prerelease,
+        force,
+        plan,
+        json_out,
+        now,
+    )
+}
+
+/// Testable implementation of `fwguard update apply` accepting any [`ReleaseClient`].
+#[allow(clippy::too_many_arguments)]
+pub fn update_apply_with_client(
+    runner: &dyn CommandRunner,
+    probe: &dyn ProbeSource,
+    paths: &InstallPaths,
+    client: &dyn ReleaseClient,
+    auto_triggered: bool,
+    version: Option<&str>,
+    prerelease: bool,
+    force: bool,
+    plan: bool,
+    json_out: bool,
+    now: DateTime<Utc>,
+) -> Result<CommandOutput, FwError> {
+    let is_staging = !paths.is_system_default();
+    let ctx = InstallContext {
+        runner,
+        probe,
+        now_utc: now,
+        is_linux: cfg!(target_os = "linux"),
+        is_root: current_euid_is_root(),
+    };
+    let report = apply_update(
+        &ctx,
+        &UpdateApplyOptions {
+            paths: paths.clone(),
+            auto_triggered,
+            target_version: version.map(str::to_owned),
+            allow_prerelease: if prerelease { Some(true) } else { None },
+            force,
+            plan,
+            manage_services: !is_staging,
+        },
+        client,
+    )?;
+    if json_out {
+        return Ok(CommandOutput::ok(render_json(&report)?));
+    }
+
+    let mut text = String::new();
+    if let Some(reason) = &report.skipped_reason {
+        text.push_str(&format!(
+            "FWGuard update skipped ({reason}); current version {}\n",
+            report.current_version
+        ));
+        return Ok(CommandOutput::ok(text));
+    }
+    if report.dry_run {
+        text.push_str(&format!(
+            "FWGuard update plan (dry-run): {} -> {}\n",
+            report.current_version,
+            report.target_version.as_deref().unwrap_or("unknown")
+        ));
+        return Ok(CommandOutput::ok(text));
+    }
+    text.push_str(&format!(
+        "FWGuard updated cleanly: {} -> {}\n",
+        report.current_version,
+        report.target_version.as_deref().unwrap_or("unknown")
+    ));
+    if let Some(sha) = &report.archive_sha256 {
+        text.push_str(&format!("  archive sha256: {sha}\n"));
+    }
+    text.push_str(&format!(
+        "  auto-update enabled: {}\n",
+        report.auto_update_enabled
+    ));
     Ok(CommandOutput::ok(text))
 }
 
@@ -1484,14 +1793,63 @@ action = "block"
             Some(&root),
             true,
             false,
+            Some(false),
             true,
             now(),
         )
         .expect("install plan");
         let val: serde_json::Value = serde_json::from_str(&out.text).expect("json");
         assert_eq!(val["data"]["dry_run"], true);
+        assert_eq!(val["data"]["auto_update_enabled"], false);
         assert_eq!(val["data"]["firewall_rules_modified"], false);
         assert!(!root.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cli_update_enable_disable_round_trips_under_staging_root() {
+        let dir = std::env::temp_dir().join(format!("fwguard-cli-upd-{}", uuid::Uuid::new_v4()));
+        let root = dir.join("root");
+        let runner = FakeCommandRunner::new();
+        let probe = FixtureProbeSource::new(fixtures().join("hosts/ubuntu-24.04"));
+        let offline = StubTransport(ResponseEnvelope::failure(
+            uuid::Uuid::new_v4(),
+            &FwError::new(ErrorCode::StorageUnavailable, "offline"),
+        ));
+
+        let on_out = update_set_enabled(
+            &offline,
+            &runner,
+            &probe,
+            Some(&root),
+            true,
+            None,
+            Some(12),
+            true,
+            now(),
+        )
+        .expect("enable");
+        let on_json: serde_json::Value = serde_json::from_str(&on_out.text).unwrap();
+        assert_eq!(on_json["data"]["auto_update_enabled"], true);
+        assert_eq!(on_json["data"]["check_interval_hours"], 12);
+
+        let off_out = update_set_enabled(
+            &offline,
+            &runner,
+            &probe,
+            Some(&root),
+            false,
+            None,
+            None,
+            true,
+            now(),
+        )
+        .expect("disable");
+        let off_json: serde_json::Value = serde_json::from_str(&off_out.text).unwrap();
+        assert_eq!(off_json["data"]["auto_update_enabled"], false);
+
+        let status_out = update_status(&offline, &runner, Some(&root), false).expect("status");
+        assert!(status_out.text.contains("auto-update: OFF (disabled)"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

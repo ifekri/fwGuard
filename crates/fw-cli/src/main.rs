@@ -86,6 +86,12 @@ enum Command {
         /// Install files without enabling or starting systemd services.
         #[arg(long)]
         no_start: bool,
+        /// Explicitly enable automatic background updates (default on fresh install).
+        #[arg(long, conflicts_with = "no_auto_update")]
+        auto_update: bool,
+        /// Disable automatic background updates during installation.
+        #[arg(long, conflicts_with = "auto_update")]
+        no_auto_update: bool,
     },
     /// Safely uninstall FWGuard (refuses removal during pending recovery transactions).
     Uninstall {
@@ -101,6 +107,69 @@ enum Command {
         /// Also delete /var/lib/fwguard, /var/lib/fwguard-web, /etc/fwguard, and service accounts.
         #[arg(long)]
         purge_data: bool,
+        /// Optional staging root prefix matching `--root` passed to install.
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+    /// Check, apply, and enable/disable automatic updates from GitHub Releases.
+    Update {
+        #[command(subcommand)]
+        command: UpdateCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum UpdateCommand {
+    /// Show running version, ON/OFF auto-update toggle state, and timer status.
+    Status {
+        /// Optional staging root prefix matching `--root` passed to install.
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+    /// Enable automatic background updates and start fwguard-updater.timer.
+    Enable {
+        /// Optional GitHub repository slug (`owner/repo`).
+        #[arg(long)]
+        repo: Option<String>,
+        /// Periodic check interval in hours (1..=168).
+        #[arg(long)]
+        interval_hours: Option<u32>,
+        /// Optional staging root prefix matching `--root` passed to install.
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+    /// Disable automatic background updates and stop fwguard-updater.timer.
+    Disable {
+        /// Optional staging root prefix matching `--root` passed to install.
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+    /// Query GitHub Releases for a newer verified release.
+    Check {
+        /// Include pre-release builds when selecting latest release.
+        #[arg(long)]
+        prerelease: bool,
+        /// Optional staging root prefix matching `--root` passed to install.
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+    /// Download, SHA-256 verify, and apply a release update (rolls back if daemon fails).
+    Apply {
+        /// Exit cleanly without network requests when auto-update is turned OFF.
+        #[arg(long)]
+        auto: bool,
+        /// Specific target release tag (e.g. v0.2.0) instead of latest.
+        #[arg(long)]
+        version: Option<String>,
+        /// Include pre-release builds when selecting latest release.
+        #[arg(long)]
+        prerelease: bool,
+        /// Reinstall even when the target release matches the running version.
+        #[arg(long)]
+        force: bool,
+        /// Preview update eligibility and target version without modifying host binaries.
+        #[arg(long)]
+        plan: bool,
         /// Optional staging root prefix matching `--root` passed to install.
         #[arg(long)]
         root: Option<PathBuf>,
@@ -437,17 +506,29 @@ fn run(cli: &Cli) -> Result<commands::CommandOutput, FwError> {
             root,
             plan,
             no_start,
-        } => commands::install_host(
-            &runner,
-            &probe,
-            from_dir.as_deref(),
-            checksums.as_deref(),
-            root.as_deref(),
-            *plan,
-            *no_start,
-            cli.json,
-            now,
-        ),
+            auto_update,
+            no_auto_update,
+        } => {
+            let auto_opt = if *auto_update {
+                Some(true)
+            } else if *no_auto_update {
+                Some(false)
+            } else {
+                None
+            };
+            commands::install_host(
+                &runner,
+                &probe,
+                from_dir.as_deref(),
+                checksums.as_deref(),
+                root.as_deref(),
+                *plan,
+                *no_start,
+                auto_opt,
+                cli.json,
+                now,
+            )
+        }
         Command::Uninstall {
             plan,
             keep_policy,
@@ -465,6 +546,59 @@ fn run(cli: &Cli) -> Result<commands::CommandOutput, FwError> {
             cli.json,
             now,
         ),
+        Command::Update { command } => match command {
+            UpdateCommand::Status { root } => {
+                commands::update_status(&transport, &runner, root.as_deref(), cli.json)
+            }
+            UpdateCommand::Enable {
+                repo,
+                interval_hours,
+                root,
+            } => commands::update_set_enabled(
+                &transport,
+                &runner,
+                &probe,
+                root.as_deref(),
+                true,
+                repo.as_deref(),
+                *interval_hours,
+                cli.json,
+                now,
+            ),
+            UpdateCommand::Disable { root } => commands::update_set_enabled(
+                &transport,
+                &runner,
+                &probe,
+                root.as_deref(),
+                false,
+                None,
+                None,
+                cli.json,
+                now,
+            ),
+            UpdateCommand::Check { prerelease, root } => {
+                commands::update_check(&runner, &probe, root.as_deref(), *prerelease, cli.json, now)
+            }
+            UpdateCommand::Apply {
+                auto,
+                version,
+                prerelease,
+                force,
+                plan,
+                root,
+            } => commands::update_apply(
+                &runner,
+                &probe,
+                root.as_deref(),
+                *auto,
+                version.as_deref(),
+                *prerelease,
+                *force,
+                *plan,
+                cli.json,
+                now,
+            ),
+        },
     }
 }
 

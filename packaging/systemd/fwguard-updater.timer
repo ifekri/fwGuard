@@ -1,0 +1,13 @@
+[Unit]
+Description=FWGuard Automatic Update Timer
+Documentation=https://github.com/ifekri/FWGuard
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=6h
+RandomizedDelaySec=15min
+Persistent=true
+Unit=fwguard-updater.service
+
+[Install]
+WantedBy=timers.target

@@ -62,6 +62,13 @@ Every change should include:
 - Use Conventional Commits style (`feat(nft): ...`, `fix(recovery): ...`, `docs(guides): ...`, `test(web): ...`).
 - Read [docs/00-AGENT-INSTRUCTIONS.md](docs/00-AGENT-INSTRUCTIONS.md) and [docs/27-DELIVERY-STANDARDS.md](docs/27-DELIVERY-STANDARDS.md) for architecture and safety precedence rules.
 
+### Automated Release Publishing After PR Approval
+
+FWGuard automates release builds whenever a Pull Request with a version bump is approved and merged into `main`:
+1. Use the [Prepare Release PR workflow](.github/workflows/prepare-release-pr.yml) (`workflow_dispatch` -> choose `patch`, `minor`, or `major`) or manually update `[workspace.package].version` in `Cargo.toml` on a PR branch.
+2. GitHub CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) validates formatting, clippy, docs, tests, and release builds; [`.github/CODEOWNERS`](.github/CODEOWNERS) routes PR approval to maintainers.
+3. Once approved and merged into `main`, [`.github/workflows/release.yml`](.github/workflows/release.yml) automatically builds `x86_64` and `aarch64` `.tar.gz` and `.deb` packages, generates `SHA256SUMS` and build provenance attestations, and publishes the GitHub Release `vX.Y.Z` consumed by `fwguard-updater.timer`. (Commits on `main` without a version bump or marked `[skip release]` skip publishing.)
+
 ## License
 
 By contributing, you agree that your contributions will be dual-licensed under the [MIT License](LICENSE-MIT) or [Apache License 2.0](LICENSE-APACHE), at the user's option.

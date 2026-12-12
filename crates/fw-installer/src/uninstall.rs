@@ -125,6 +125,7 @@ pub fn execute_uninstall(
     let managed_present = is_managed_table_present(ctx.runner);
 
     if opts.manage_services {
+        best_effort_systemctl(ctx.runner, &["disable", "--now", "fwguard-updater.timer"]);
         best_effort_systemctl(ctx.runner, &["disable", "--now", "fwguard-web.service"]);
         best_effort_systemctl(ctx.runner, &["disable", "--now", "fwguardd.service"]);
     }
@@ -142,6 +143,8 @@ pub fn execute_uninstall(
 
     let mut removed = Vec::new();
     for unit in [
+        "fwguard-updater.service",
+        "fwguard-updater.timer",
         "fwguard-web.service",
         "fwguardd.service",
         "fwguard-recovery.service",

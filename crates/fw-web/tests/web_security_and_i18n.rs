@@ -753,4 +753,60 @@ async fn guarded_profile_apply_pending_banner_confirm_dark_theme_and_packet_simu
     assert_eq!(explain_ssh.status(), StatusCode::OK);
     let explain_html = body_string(explain_ssh).await;
     assert!(explain_html.contains(r#"<span dir="ltr" class="bidi-isolate mono">accept</span>"#));
+
+    // Auto-update toggle on /settings requires CSRF and flips ON <-> OFF cleanly.
+    let bad_upd = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(HttpMethod::POST)
+                .uri("/settings/auto-update")
+                .header(header::COOKIE, &session)
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from("csrf_token=wrong&enabled=true"))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_upd.status(), StatusCode::FORBIDDEN);
+
+    let enable_upd = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(HttpMethod::POST)
+                .uri("/settings/auto-update")
+                .header(header::COOKIE, &session)
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(format!("csrf_token={csrf}&enabled=true")))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(enable_upd.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        enable_upd
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("/settings?ok=msg-auto-update-enabled")
+    );
+
+    let settings_after = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/settings")
+                .header(header::COOKIE, &session)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let settings_html = body_string(settings_after).await;
+    assert!(settings_html.contains("Automatic Updates"));
+    assert!(settings_html.contains("Enabled (ON)"));
+    assert!(settings_html.contains("Turn Auto-Update OFF"));
+    assert!(!settings_html.contains("style=\""));
+    assert!(!contains_emoji(&settings_html));
 }

@@ -77,6 +77,8 @@ fn run(cli: &Cli) -> Result<(), FwError> {
         recovery_dir: cli.recovery_dir.clone(),
         boot_id: read_boot_id(),
         detector: sensitivity.config(),
+        updater_config_path: Some(PathBuf::from("/etc/fwguard/updater.json")),
+        manage_updater_timer: cfg!(target_os = "linux"),
         ..DaemonConfig::default()
     };
     config.auth_policy.admin_gid = match (cli.admin_gid, cli.admin_group.as_deref()) {

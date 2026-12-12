@@ -136,6 +136,7 @@ sudo ./target/release/fwguard install
 Useful flags:
 - `--from-dir <DIR>` — Directory containing `fwguard`, `fwguardd`, `fwguard-recovery`, `fwguard-web` (defaults to the directory of the running `fwguard` binary).
 - `--checksums <PATH>` — Explicit `SHA256SUMS` manifest to verify before staging (auto-detected if `SHA256SUMS` sits next to the binaries).
+- `--auto-update` / `--no-auto-update` — Enable (default on fresh install) or disable periodic verified background updates (`fwguard-updater.timer`).
 - `--no-start` — Stage files and systemd units without running `systemctl enable --now`.
 - `--root <DIR>` — Stage into an alternate root directory (for packaging or image builds).
 
@@ -201,6 +202,32 @@ sudo fwguard status
 ```
 
 > **Important:** `fwguard-web.service` is intentionally **disabled by default**. See the [Web Console Guide](web-console.md) before enabling browser access.
+
+---
+
+## 4.4 Automatic Updates & On/Off Control
+
+FWGuard includes a pure-Rust self-updater (`fw-installer`) driven by `fwguard-updater.timer` and `fwguard-updater.service`:
+
+- **Cryptographic & path safety:** Downloads strictly over HTTPS from allowlisted GitHub domains, verifies top-level `SHA256SUMS` before decompressing, rejects symlinks/path traversal in tarballs, refuses updates while a recovery transaction is awaiting confirmation, and automatically restores previous binaries/units if `fwguardd.service` fails health checks.
+- **Preserves panel & firewall state:** Keeps existing policy revisions, rules, and `fwguard-web.service` state (only restarting the web UI if it was already running).
+
+Control auto-updates from the CLI at any time:
+
+```bash
+# Show running version, ON/OFF status, timer health, and last check result
+sudo fwguard update status
+
+# Turn automatic updates ON or OFF persistently
+sudo fwguard update enable
+sudo fwguard update disable
+
+# Check for a newer verified release or apply immediately
+sudo fwguard update check
+sudo fwguard update apply
+```
+
+You can also switch Automatic Updates **ON / OFF** from the **Panel Settings** (`/settings`) page in the Web Console.
 
 ---
 
