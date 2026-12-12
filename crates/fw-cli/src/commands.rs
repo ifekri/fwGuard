@@ -1092,6 +1092,12 @@ pub fn install_host(
         "  auto-update enabled: {}\n",
         report.auto_update_enabled
     ));
+    if !report.services_restarted.is_empty() {
+        text.push_str(&format!(
+            "  services restarted: {}\n",
+            report.services_restarted.join(", ")
+        ));
+    }
     text.push_str("  binaries:\n");
     for art in &report.artifacts {
         text.push_str(&format!(
@@ -1480,6 +1486,12 @@ pub fn update_apply_with_client(
         "  auto-update enabled: {}\n",
         report.auto_update_enabled
     ));
+    if !report.services_restarted.is_empty() {
+        text.push_str(&format!(
+            "  services restarted: {}\n",
+            report.services_restarted.join(", ")
+        ));
+    }
     Ok(CommandOutput::ok(text))
 }
 

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
+### Fixed & Improved
+- **`fwguard install` safe in-place upgrade over older installations:** Checks for active unconfirmed recovery transactions before modifying binaries or unit files, snapshots existing binaries/units for automatic rollback if service restart fails, and automatically restarts already-running `fwguardd.service` (and `fwguard-web.service` when active) while enabling or syncing `fwguard-updater.timer`.
+- **Debian `.deb` maintainer scripts (`preinst` / `postinst`):** Refuses package upgrades while a recovery confirmation lock is active (`armed` / `applied_pending` / `restoring`), and safely restarts active `fwguardd.service` and `fwguard-web.service` instances on upgrade without altering firewall rules or existing `/etc/fwguard/updater.json` toggles.
+
+## [0.1.0] - 2026-12-12
+
 ### Added
 - **Multi-crate Rust workspace** (`13` crates) implementing core firewall primitives, policy engine, host discovery, nftables compiler, independent recovery, SSH detector, SQLite storage, Unix IPC, daemon, SSR web console, and pure-Rust installer.
 - **Privileged single-writer daemon (`fwguardd`)** in `fw-daemon` with Linux `SO_PEERCRED` peer-credential authorization, optimistic revision locking, idempotency cache, and append-only SQLite audit log.

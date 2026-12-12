@@ -158,6 +158,20 @@ jobs:
            independent timed rollback watchdog. Starts in observe mode on install.
           EOF
 
+          cat > "${PKG_DIR}/DEBIAN/preinst" <<'EOF'
+          #!/bin/sh
+          set -e
+          MANIFEST="/var/lib/fwguard/recovery/recovery-manifest.json"
+          if [ "$1" = "upgrade" ] || [ "$1" = "install" ]; then
+              if [ -f "$MANIFEST" ] && grep -Eq '"state"[[:space:]]*:[[:space:]]*"(armed|applied_pending|restoring)"' "$MANIFEST" 2>/dev/null; then
+                  echo "fwguard: refusing package upgrade while a recovery transaction is awaiting confirmation." >&2
+                  echo "Run 'sudo fwguard policy confirm ...' or 'sudo fwguard policy rollback' first." >&2
+                  exit 1
+              fi
+          fi
+          EOF
+          chmod 0755 "${PKG_DIR}/DEBIAN/preinst"
+
           cat > "${PKG_DIR}/DEBIAN/postinst" <<'EOF'
           #!/bin/sh
           set -e
@@ -184,9 +198,19 @@ jobs:
               if [ -d /run/systemd/system ]; then
                   systemctl daemon-reload
                   systemctl enable --now fwguard-recovery.timer || true
-                  systemctl enable --now fwguardd.service || true
+                  systemctl enable fwguardd.service || true
+                  if systemctl is-active --quiet fwguardd.service; then
+                      systemctl restart fwguardd.service || true
+                  else
+                      systemctl start fwguardd.service || true
+                  fi
+                  if systemctl is-active --quiet fwguard-web.service; then
+                      systemctl restart fwguard-web.service || true
+                  fi
                   if grep -Eq '"auto_update_enabled"[[:space:]]*:[[:space:]]*true' /etc/fwguard/updater.json 2>/dev/null; then
                       systemctl enable --now fwguard-updater.timer || true
+                  else
+                      systemctl disable --now fwguard-updater.timer 2>/dev/null || true
                   fi
               fi
           fi

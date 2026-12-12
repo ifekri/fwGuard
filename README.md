@@ -77,10 +77,10 @@ Preview every action without modifying anything first with `./target/release/fwg
 
 ```bash
 # Option A: Debian / Ubuntu .deb package (once a release tag is published)
-curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard_0.1.0_amd64.deb \
+curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard_0.1.1_amd64.deb \
   && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
   && sha256sum --ignore-missing -c SHA256SUMS \
-  && sudo apt-get install -y ./fwguard_0.1.0_amd64.deb
+  && sudo apt-get install -y ./fwguard_0.1.1_amd64.deb
 
 # Option B: Verified binary archive + pure-Rust `fwguard install`
 curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard-linux-x86_64.tar.gz \

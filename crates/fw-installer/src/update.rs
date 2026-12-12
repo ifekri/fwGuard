@@ -27,14 +27,14 @@ pub use fw_core::updater::{
 };
 use fw_platform::discovery::SYSTEMCTL_PATHS;
 use fw_platform::runner::CommandRunner;
-use fw_recovery::manifest::load_manifest;
 use serde::{Deserialize, Serialize};
 use tar::{Archive, EntryType};
 
 use crate::checksum::{ChecksumManifest, MAX_CHECKSUMS_BYTES};
 use crate::install::{InstallContext, MAX_BINARY_BYTES};
 use crate::paths::{
-    ensure_real_dir, read_verified_regular_file, write_atomic_with_mode, InstallPaths,
+    ensure_no_pending_recovery_lock, ensure_real_dir, is_unit_active, read_verified_regular_file,
+    run_systemctl, write_atomic_with_mode, InstallPaths, TargetBackup,
 };
 
 /// Systemd timer unit driving periodic automatic updates.
@@ -939,16 +939,7 @@ pub fn apply_update(
     }
 
     // Refuse update while an unconfirmed firewall transaction is waiting for confirmation.
-    if opts.paths.recovery_dir.exists() {
-        if let Some(manifest) = load_manifest(&opts.paths.recovery_dir)? {
-            if manifest.state.is_active_lock() {
-                return Err(FwError::new(
-                    ErrorCode::StaleRevision,
-                    "cannot update FWGuard while a recovery transaction is awaiting confirmation; run `fwguard policy confirm` or `fwguard policy rollback` first",
-                ));
-            }
-        }
-    }
+    ensure_no_pending_recovery_lock(&opts.paths.recovery_dir, "update")?;
 
     let arch = canonical_release_arch(std::env::consts::ARCH)?;
     let allow_pre = opts.allow_prerelease.unwrap_or(cfg.allow_prerelease);
@@ -1010,7 +1001,7 @@ pub fn apply_update(
 
     let write_res = install_extracted_targets(&opts.paths, &extracted);
     if let Err(err) = write_res {
-        let _ = restore_snapshot(&backup);
+        let _ = backup.restore();
         return Err(err);
     }
 
@@ -1019,7 +1010,7 @@ pub fn apply_update(
         match restart_services_safely(ctx.runner, cfg.auto_update_enabled) {
             Ok(list) => restarted = list,
             Err(err) => {
-                let _ = restore_snapshot(&backup);
+                let _ = backup.restore();
                 let _ = run_systemctl(ctx.runner, &["daemon-reload"]);
                 let _ = run_systemctl(ctx.runner, &["restart", "fwguardd.service"]);
                 cfg.last_checked_utc = Some(checked_at);
@@ -1055,10 +1046,6 @@ pub fn apply_update(
     })
 }
 
-struct TargetBackup {
-    files: Vec<(PathBuf, Option<Vec<u8>>, u32)>,
-}
-
 fn target_destination(paths: &InstallPaths, name: &str) -> PathBuf {
     if name == "fwguard" {
         paths.bin_dir.join(name)
@@ -1071,30 +1058,18 @@ fn snapshot_existing_targets(
     paths: &InstallPaths,
     extracted: &ExtractedRelease,
 ) -> Result<TargetBackup, FwError> {
-    let mut files = Vec::new();
+    let mut specs = Vec::new();
     for name in extracted.binaries.keys() {
-        let dest = target_destination(paths, name);
-        let prev = read_optional_regular(&dest, MAX_BINARY_BYTES)?;
-        files.push((dest, prev, 0o755));
+        specs.push((target_destination(paths, name), MAX_BINARY_BYTES, 0o755));
     }
     for unit_name in extracted.systemd_units.keys() {
-        let dest = paths.systemd_dir.join(unit_name);
-        let prev = read_optional_regular(&dest, MAX_UNIT_FILE_BYTES)?;
-        files.push((dest, prev, 0o644));
+        specs.push((
+            paths.systemd_dir.join(unit_name),
+            MAX_UNIT_FILE_BYTES,
+            0o644,
+        ));
     }
-    Ok(TargetBackup { files })
-}
-
-fn read_optional_regular(path: &Path, max_bytes: usize) -> Result<Option<Vec<u8>>, FwError> {
-    match fs::symlink_metadata(path) {
-        Ok(_) => Ok(Some(read_verified_regular_file(path, max_bytes)?)),
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(_) => Err(FwError::new(
-            ErrorCode::StorageUnavailable,
-            "could not inspect existing installation artifact before upgrade",
-        )
-        .with_detail("path", path.display().to_string())),
-    }
+    TargetBackup::capture(&specs)
 }
 
 fn install_extracted_targets(
@@ -1108,20 +1083,6 @@ fn install_extracted_targets(
     for (unit_name, bytes) in &extracted.systemd_units {
         let dest = paths.systemd_dir.join(unit_name);
         write_atomic_with_mode(&dest, bytes, 0o644)?;
-    }
-    Ok(())
-}
-
-fn restore_snapshot(backup: &TargetBackup) -> Result<(), FwError> {
-    for (path, prev_bytes, mode) in &backup.files {
-        match prev_bytes {
-            Some(bytes) => {
-                write_atomic_with_mode(path, bytes, *mode)?;
-            }
-            None => {
-                let _ = fs::remove_file(path);
-            }
-        }
     }
     Ok(())
 }
@@ -1196,41 +1157,6 @@ fn probe_updater_timer_state(runner: &dyn CommandRunner, paths: &InstallPaths) -
         }
     }
     "unavailable".to_owned()
-}
-
-fn is_unit_active(runner: &dyn CommandRunner, unit: &str) -> bool {
-    for prog in SYSTEMCTL_PATHS {
-        match runner.run(Path::new(prog), &["is-active", unit]) {
-            Ok(out) => return out.success(),
-            Err(err) if err.code() == ErrorCode::UnsupportedCapability => continue,
-            Err(_) => return false,
-        }
-    }
-    false
-}
-
-fn run_systemctl(runner: &dyn CommandRunner, args: &[&str]) -> Result<(), FwError> {
-    let mut last_err = None;
-    for prog in SYSTEMCTL_PATHS {
-        match runner.run(Path::new(prog), args) {
-            Ok(out) if out.success() => return Ok(()),
-            Ok(out) => {
-                let mut err = FwError::new(
-                    ErrorCode::ApplyFailed,
-                    format!("systemctl {} failed", args.join(" ")),
-                );
-                if !out.stderr.trim().is_empty() {
-                    err = err.with_detail("stderr", sanitize_summary(out.stderr.trim()));
-                }
-                return Err(err);
-            }
-            Err(err) if err.code() == ErrorCode::UnsupportedCapability => last_err = Some(err),
-            Err(err) => return Err(err),
-        }
-    }
-    Err(last_err.unwrap_or_else(|| {
-        FwError::new(ErrorCode::UnsupportedCapability, "systemctl is unavailable")
-    }))
 }
 
 #[cfg(unix)]
@@ -1657,7 +1583,7 @@ mod tests {
 
         let err = restart_services_safely(&runner, true).expect_err("must fail");
         assert_eq!(err.code(), ErrorCode::ApplyFailed);
-        restore_snapshot(&backup).unwrap();
+        backup.restore().unwrap();
         assert_eq!(
             fs::read(paths.bin_dir.join("fwguard")).unwrap(),
             b"old-fwguard"

@@ -11,14 +11,15 @@ use std::path::Path;
 
 use fw_core::error::{ErrorCode, FwError};
 use fw_nft::names::{TABLE, TABLE_FAMILY};
-use fw_platform::discovery::{NFT_PATHS, SYSTEMCTL_PATHS};
+use fw_platform::discovery::NFT_PATHS;
 use fw_platform::nft_ruleset::{parse_nft_json, MANAGED_TABLE_PREFIX};
 use fw_platform::runner::CommandRunner;
-use fw_recovery::manifest::load_manifest;
 use serde::{Deserialize, Serialize};
 
 use crate::install::InstallContext;
-use crate::paths::InstallPaths;
+use crate::paths::{
+    ensure_no_pending_recovery_lock, has_pending_recovery_lock, run_systemctl, InstallPaths,
+};
 
 const USERDEL_PATHS: &[&str] = &["/usr/sbin/userdel", "/sbin/userdel"];
 const GROUPDEL_PATHS: &[&str] = &["/usr/sbin/groupdel", "/sbin/groupdel"];
@@ -62,7 +63,7 @@ pub fn plan_uninstall(
     ctx: &InstallContext<'_>,
     opts: &UninstallOptions,
 ) -> Result<UninstallReport, FwError> {
-    let pending = has_pending_transaction(&opts.paths.recovery_dir)?;
+    let pending = has_pending_recovery_lock(&opts.paths.recovery_dir)?;
     let managed_present = is_managed_table_present(ctx.runner);
     let mut warnings = Vec::new();
     if pending {
@@ -115,12 +116,7 @@ pub fn execute_uninstall(
         ));
     }
 
-    if has_pending_transaction(&opts.paths.recovery_dir)? {
-        return Err(FwError::new(
-            ErrorCode::StaleRevision,
-            "cannot uninstall while a recovery transaction is awaiting confirmation; run `fwguard policy confirm` or `fwguard policy rollback` first",
-        ));
-    }
+    ensure_no_pending_recovery_lock(&opts.paths.recovery_dir, "uninstall")?;
 
     let managed_present = is_managed_table_present(ctx.runner);
 
@@ -156,7 +152,7 @@ pub fn execute_uninstall(
         }
     }
     if opts.manage_services {
-        best_effort_systemctl(ctx.runner, &["daemon-reload"]);
+        let _ = run_systemctl(ctx.runner, &["daemon-reload"]);
     }
 
     let cli_bin = opts.paths.bin_dir.join("fwguard");
@@ -207,15 +203,6 @@ pub fn execute_uninstall(
     })
 }
 
-fn has_pending_transaction(recovery_dir: &Path) -> Result<bool, FwError> {
-    if !recovery_dir.exists() {
-        return Ok(false);
-    }
-    Ok(load_manifest(recovery_dir)?
-        .map(|m| m.state.is_active_lock())
-        .unwrap_or(false))
-}
-
 fn is_managed_table_present(runner: &dyn CommandRunner) -> bool {
     for nft in NFT_PATHS {
         if let Ok(out) = runner.run(Path::new(nft), &["-j", "list", "ruleset"]) {
@@ -254,7 +241,7 @@ fn delete_managed_table_only(runner: &dyn CommandRunner) -> Result<(), FwError> 
 }
 
 fn best_effort_systemctl(runner: &dyn CommandRunner, args: &[&str]) {
-    best_effort_first(runner, SYSTEMCTL_PATHS, args);
+    let _ = run_systemctl(runner, args);
 }
 
 fn best_effort_first(runner: &dyn CommandRunner, programs: &[&str], args: &[&str]) {

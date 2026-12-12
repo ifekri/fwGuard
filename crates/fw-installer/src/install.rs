@@ -7,15 +7,17 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use fw_core::error::{ErrorCode, FwError};
 use fw_core::hash::sha256_hex;
 use fw_platform::capability::SupportState;
-use fw_platform::discovery::{discover, DiscoveryContext, HostReport, SYSTEMCTL_PATHS};
+use fw_platform::discovery::{discover, DiscoveryContext, HostReport};
 use fw_platform::probe::ProbeSource;
 use fw_platform::runner::CommandRunner;
 use serde::{Deserialize, Serialize};
 
 use crate::checksum::ChecksumManifest;
 use crate::paths::{
-    ensure_real_dir, read_verified_regular_file, write_atomic_with_mode, InstallPaths,
+    ensure_no_pending_recovery_lock, ensure_real_dir, has_pending_recovery_lock, is_unit_active,
+    read_verified_regular_file, run_systemctl, write_atomic_with_mode, InstallPaths, TargetBackup,
 };
+use crate::update::MAX_UNIT_FILE_BYTES;
 
 /// Maximum binary size accepted by the installer (128 MiB per executable).
 pub const MAX_BINARY_BYTES: usize = 128 * 1024 * 1024;
@@ -106,6 +108,7 @@ pub struct InstallReport {
     pub capability_state: SupportState,
     pub checksums_verified: bool,
     pub services_started: bool,
+    pub services_restarted: Vec<String>,
     pub web_service_enabled: bool,
     pub auto_update_enabled: bool,
     pub artifacts: Vec<StagedArtifact>,
@@ -132,6 +135,7 @@ pub fn plan_install(
         generated_at_utc: &ts,
     })?;
     let auto_update_enabled = resolve_install_auto_update(&opts.paths, opts.auto_update)?;
+    let pending_recovery = has_pending_recovery_lock(&opts.paths.recovery_dir)?;
     let (prepared, checksums_verified) = stage_and_verify(opts)?;
     build_report(
         opts,
@@ -140,7 +144,9 @@ pub fn plan_install(
         checksums_verified,
         true,
         false,
+        Vec::new(),
         auto_update_enabled,
+        pending_recovery,
     )
 }
 
@@ -189,6 +195,9 @@ pub fn execute_install(
         .with_detail("findings", reason_summary));
     }
 
+    // Refuse installation/upgrade while a firewall recovery transaction awaits confirmation.
+    ensure_no_pending_recovery_lock(&opts.paths.recovery_dir, "install or upgrade")?;
+
     // Verify all source binaries and optional SHA256SUMS BEFORE modifying any system path.
     let (prepared, checksums_verified) = stage_and_verify(opts)?;
 
@@ -204,9 +213,38 @@ pub fn execute_install(
     ensure_real_dir(&opts.paths.web_state_dir, 0o700)?;
     ensure_real_dir(&opts.paths.systemd_dir, 0o755)?;
 
+    let mut backup_specs: Vec<(PathBuf, usize, u32)> = prepared
+        .iter()
+        .map(|p| (p.dest.clone(), MAX_BINARY_BYTES, 0o755))
+        .collect();
+    for (unit_name, _) in SYSTEMD_UNITS {
+        backup_specs.push((
+            opts.paths.systemd_dir.join(unit_name),
+            MAX_UNIT_FILE_BYTES,
+            0o644,
+        ));
+    }
+    let backup = TargetBackup::capture(&backup_specs)?;
+
+    let (mut updater_cfg, existed_updater) = crate::update::load_updater_config(&opts.paths)?;
     let auto_update_enabled = resolve_install_auto_update(&opts.paths, opts.auto_update)?;
-    let (mut updater_cfg, _) = crate::update::load_updater_config(&opts.paths)?;
     updater_cfg.auto_update_enabled = auto_update_enabled;
+
+    for item in &prepared {
+        if let Err(err) = write_atomic_with_mode(&item.dest, &item.bytes, 0o755) {
+            let _ = backup.restore();
+            return Err(err);
+        }
+    }
+
+    for (unit_name, unit_contents) in SYSTEMD_UNITS {
+        let unit_dest = opts.paths.systemd_dir.join(unit_name);
+        if let Err(err) = write_atomic_with_mode(&unit_dest, unit_contents.as_bytes(), 0o644) {
+            let _ = backup.restore();
+            return Err(err);
+        }
+    }
+
     crate::update::save_updater_config(&opts.paths, &updater_cfg)?;
 
     #[cfg(unix)]
@@ -218,20 +256,18 @@ pub fn execute_install(
         }
     }
 
-    for item in &prepared {
-        write_atomic_with_mode(&item.dest, &item.bytes, 0o755)?;
-    }
-
-    for (unit_name, unit_contents) in SYSTEMD_UNITS {
-        let unit_dest = opts.paths.systemd_dir.join(unit_name);
-        write_atomic_with_mode(&unit_dest, unit_contents.as_bytes(), 0o644)?;
-    }
-
-    let services_started = if opts.start_services {
-        start_core_services(ctx.runner, auto_update_enabled)?;
-        true
+    let (services_started, services_restarted) = if opts.start_services {
+        match start_or_upgrade_services(ctx.runner, auto_update_enabled, existed_updater) {
+            Ok(restarted) => (true, restarted),
+            Err(err) => {
+                let _ = backup.restore();
+                let _ = run_systemctl(ctx.runner, &["daemon-reload"]);
+                let _ = run_systemctl(ctx.runner, &["restart", "fwguardd.service"]);
+                return Err(err.with_detail("rolled_back", "true"));
+            }
+        }
     } else {
-        false
+        (false, Vec::new())
     };
 
     build_report(
@@ -241,7 +277,9 @@ pub fn execute_install(
         checksums_verified,
         false,
         services_started,
+        services_restarted,
         auto_update_enabled,
+        false,
     )
 }
 
@@ -291,6 +329,7 @@ fn stage_and_verify(opts: &InstallOptions) -> Result<(Vec<PreparedArtifact>, boo
     Ok((out, manifest.is_some()))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_report(
     opts: &InstallOptions,
     host: &HostReport,
@@ -298,9 +337,16 @@ fn build_report(
     checksums_verified: bool,
     dry_run: bool,
     services_started: bool,
+    services_restarted: Vec<String>,
     auto_update_enabled: bool,
+    pending_recovery: bool,
 ) -> Result<InstallReport, FwError> {
     let mut warnings = Vec::new();
+    if pending_recovery {
+        warnings.push(
+            "active unconfirmed recovery transaction detected; install/upgrade will be refused until confirmed or rolled back".to_owned(),
+        );
+    }
     for reason in &host.capability.reasons {
         warnings.push(format!("{}: {}", reason.code.as_str(), reason.message));
     }
@@ -330,6 +376,7 @@ fn build_report(
         capability_state: host.capability.state,
         checksums_verified,
         services_started,
+        services_restarted,
         web_service_enabled: false,
         auto_update_enabled,
         artifacts: prepared.iter().map(|p| p.meta.clone()).collect(),
@@ -383,29 +430,41 @@ fn entry_exists(runner: &dyn CommandRunner, db: &str, name: &str) -> Result<bool
     }))
 }
 
-fn start_core_services(
+fn start_or_upgrade_services(
     runner: &dyn CommandRunner,
     auto_update_enabled: bool,
-) -> Result<(), FwError> {
-    run_first_available(runner, SYSTEMCTL_PATHS, &["daemon-reload"])?;
-    run_first_available(
-        runner,
-        SYSTEMCTL_PATHS,
-        &["enable", "--now", "fwguard-recovery.timer"],
-    )?;
-    run_first_available(
-        runner,
-        SYSTEMCTL_PATHS,
-        &["enable", "--now", "fwguardd.service"],
-    )?;
-    if auto_update_enabled {
-        run_first_available(
-            runner,
-            SYSTEMCTL_PATHS,
-            &["enable", "--now", crate::update::UPDATER_TIMER_UNIT],
-        )?;
+    had_existing_updater_config: bool,
+) -> Result<Vec<String>, FwError> {
+    let daemon_was_active = is_unit_active(runner, "fwguardd.service");
+    let web_was_active = is_unit_active(runner, "fwguard-web.service");
+    let mut restarted = Vec::new();
+
+    run_systemctl(runner, &["daemon-reload"])?;
+    run_systemctl(runner, &["enable", "--now", "fwguard-recovery.timer"])?;
+
+    if daemon_was_active {
+        run_systemctl(runner, &["enable", "fwguardd.service"])?;
+        run_systemctl(runner, &["restart", "fwguardd.service"])?;
+        if !is_unit_active(runner, "fwguardd.service") {
+            return Err(FwError::new(
+                ErrorCode::ApplyFailed,
+                "fwguardd.service failed health verification after upgrade; restored previous binaries",
+            ));
+        }
+        restarted.push("fwguardd.service".to_owned());
+    } else {
+        run_systemctl(runner, &["enable", "--now", "fwguardd.service"])?;
     }
-    Ok(())
+
+    if web_was_active {
+        run_systemctl(runner, &["restart", "fwguard-web.service"])?;
+        restarted.push("fwguard-web.service".to_owned());
+    }
+
+    if auto_update_enabled || had_existing_updater_config {
+        crate::update::sync_updater_timer(runner, auto_update_enabled)?;
+    }
+    Ok(restarted)
 }
 
 fn run_first_available(
@@ -720,6 +779,173 @@ mod tests {
         )
         .expect_err("non-root must fail");
         assert_eq!(err.code(), ErrorCode::AuthRequired);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn install_blocks_pending_recovery_and_restarts_existing_active_services() {
+        use fw_core::ids::{PolicyRevisionId, TransactionId};
+        use fw_recovery::manifest::{
+            save_manifest, PreviousTableState, RecoveryManifest, TransactionState,
+            MANIFEST_SCHEMA_VERSION,
+        };
+
+        let root = temp_dir("upgrade");
+        let src = root.join("src");
+        let target = root.join("target");
+        populate_source_binaries(&src);
+
+        let paths = InstallPaths::under_root(&target);
+        ensure_real_dir(&paths.bin_dir, 0o755).unwrap();
+        ensure_real_dir(&paths.libexec_dir, 0o755).unwrap();
+        ensure_real_dir(&paths.recovery_dir, 0o700).unwrap();
+        write_atomic_with_mode(&paths.bin_dir.join("fwguard"), b"old-cli", 0o755).unwrap();
+
+        let mut manifest = RecoveryManifest {
+            schema_version: MANIFEST_SCHEMA_VERSION,
+            transaction_id: TransactionId::from_uuid(uuid::Uuid::new_v4()),
+            expected_policy_revision: PolicyRevisionId::new(1),
+            previous_state: PreviousTableState::Absent,
+            candidate_artifact_file: "candidate.nft".to_owned(),
+            candidate_artifact_sha256: sha256_hex(b"cand"),
+            created_at_utc: "2026-12-12T12:00:00Z".to_owned(),
+            deadline_utc: "2026-12-12T12:01:30Z".to_owned(),
+            source_boot_id: "boot-1".to_owned(),
+            generation: 1,
+            operator_session_hint: None,
+            state: TransactionState::AppliedPending,
+        };
+        save_manifest(&paths.recovery_dir, &manifest).unwrap();
+
+        let runner = supported_runner();
+        runner.on(
+            "/usr/bin/systemctl is-active fwguardd.service",
+            FakeResponse::ok("active\n"),
+        );
+        runner.on(
+            "/usr/bin/systemctl is-active fwguard-web.service",
+            FakeResponse::ok("active\n"),
+        );
+        runner.on("/usr/bin/systemctl daemon-reload", FakeResponse::ok(""));
+        runner.on(
+            "/usr/bin/systemctl enable --now fwguard-recovery.timer",
+            FakeResponse::ok(""),
+        );
+        runner.on(
+            "/usr/bin/systemctl enable fwguardd.service",
+            FakeResponse::ok(""),
+        );
+        runner.on(
+            "/usr/bin/systemctl restart fwguardd.service",
+            FakeResponse::ok(""),
+        );
+        runner.on(
+            "/usr/bin/systemctl restart fwguard-web.service",
+            FakeResponse::ok(""),
+        );
+        runner.on(
+            "/usr/bin/systemctl enable --now fwguard-updater.timer",
+            FakeResponse::ok(""),
+        );
+
+        let probe = FixtureProbeSource::new(fixture_ubuntu_dir());
+        let ctx = InstallContext {
+            runner: &runner,
+            probe: &probe,
+            now_utc: now(),
+            is_linux: true,
+            is_root: true,
+        };
+
+        // 1) Refuses upgrade while recovery lock is pending without overwriting old binary.
+        let blocked = execute_install(
+            &ctx,
+            &InstallOptions {
+                from_dir: src.clone(),
+                checksums_file: None,
+                paths: paths.clone(),
+                plan: false,
+                manage_system_accounts: false,
+                start_services: true,
+                auto_update: None,
+            },
+        )
+        .expect_err("must block install during pending recovery");
+        assert_eq!(blocked.code(), ErrorCode::StaleRevision);
+        assert_eq!(
+            std::fs::read(paths.bin_dir.join("fwguard")).unwrap(),
+            b"old-cli"
+        );
+
+        // 2) Once confirmed, replaces binaries cleanly and restarts active daemon + web services.
+        manifest.state = TransactionState::Confirmed;
+        save_manifest(&paths.recovery_dir, &manifest).unwrap();
+
+        let report = execute_install(
+            &ctx,
+            &InstallOptions {
+                from_dir: src,
+                checksums_file: None,
+                paths: paths.clone(),
+                plan: false,
+                manage_system_accounts: false,
+                start_services: true,
+                auto_update: None,
+            },
+        )
+        .expect("upgrade install");
+        assert!(report.auto_update_enabled);
+        assert_eq!(
+            report.services_restarted,
+            vec![
+                "fwguardd.service".to_owned(),
+                "fwguard-web.service".to_owned()
+            ]
+        );
+        assert_eq!(
+            std::fs::read(paths.bin_dir.join("fwguard")).unwrap(),
+            b"binary-fwguard"
+        );
+        assert!(runner
+            .calls()
+            .iter()
+            .any(|c| c.contains("restart fwguardd.service")));
+        assert!(runner
+            .calls()
+            .iter()
+            .any(|c| c.contains("restart fwguard-web.service")));
+        assert!(runner
+            .calls()
+            .iter()
+            .any(|c| c.contains("enable --now fwguard-updater.timer")));
+
+        // 3) Check rollback when restarted daemon fails health probe.
+        let bad_runner = supported_runner();
+        bad_runner.on(
+            "/usr/bin/systemctl is-active fwguardd.service",
+            FakeResponse::ok("active\n"),
+        );
+        bad_runner.on(
+            "/usr/bin/systemctl is-active fwguard-web.service",
+            FakeResponse::fail(3, "inactive"),
+        );
+        bad_runner.on("/usr/bin/systemctl daemon-reload", FakeResponse::ok(""));
+        bad_runner.on(
+            "/usr/bin/systemctl enable --now fwguard-recovery.timer",
+            FakeResponse::ok(""),
+        );
+        bad_runner.on(
+            "/usr/bin/systemctl enable fwguardd.service",
+            FakeResponse::ok(""),
+        );
+        // Simulate restart returning non-zero -> triggers rollback of staged binaries!
+        bad_runner.on(
+            "/usr/bin/systemctl restart fwguardd.service",
+            FakeResponse::fail(1, "failed to start"),
+        );
+        let rollback_res = start_or_upgrade_services(&bad_runner, true, false);
+        assert!(rollback_res.is_err());
+
         let _ = std::fs::remove_dir_all(&root);
     }
 }

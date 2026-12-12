@@ -5,6 +5,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use fw_core::error::{ErrorCode, FwError};
+use fw_core::updater::sanitize_summary;
+use fw_platform::discovery::SYSTEMCTL_PATHS;
+use fw_platform::runner::CommandRunner;
+use fw_recovery::manifest::load_manifest;
 use uuid::Uuid;
 
 /// System and staging paths managed by `fwguard install` / `fwguard uninstall`.
@@ -216,4 +220,111 @@ pub fn write_atomic_with_mode(dest: &Path, bytes: &[u8], _mode: u32) -> Result<(
         .with_detail("path", dest.display().to_string())
     })?;
     Ok(())
+}
+
+/// Read an existing regular non-symlink file up to `max_bytes`, returning `None` if absent.
+pub(crate) fn read_optional_regular_file(
+    path: &Path,
+    max_bytes: usize,
+) -> Result<Option<Vec<u8>>, FwError> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(Some(read_verified_regular_file(path, max_bytes)?)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(_) => Err(FwError::new(
+            ErrorCode::StorageUnavailable,
+            "could not inspect existing installation artifact",
+        )
+        .with_detail("path", path.display().to_string())),
+    }
+}
+
+/// Snapshot of pre-existing regular files to support atomic rollback on service failure.
+pub(crate) struct TargetBackup {
+    files: Vec<(PathBuf, Option<Vec<u8>>, u32)>,
+}
+
+impl TargetBackup {
+    pub(crate) fn capture(targets: &[(PathBuf, usize, u32)]) -> Result<Self, FwError> {
+        let mut files = Vec::with_capacity(targets.len());
+        for (path, max_bytes, mode) in targets {
+            let prev = read_optional_regular_file(path, *max_bytes)?;
+            files.push((path.clone(), prev, *mode));
+        }
+        Ok(Self { files })
+    }
+
+    pub(crate) fn restore(&self) -> Result<(), FwError> {
+        for (path, prev_bytes, mode) in &self.files {
+            match prev_bytes {
+                Some(bytes) => write_atomic_with_mode(path, bytes, *mode)?,
+                None => {
+                    let _ = fs::remove_file(path);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Whether an independent recovery transaction is currently awaiting confirmation or restoring.
+pub(crate) fn has_pending_recovery_lock(recovery_dir: &Path) -> Result<bool, FwError> {
+    if !recovery_dir.exists() {
+        return Ok(false);
+    }
+    Ok(load_manifest(recovery_dir)?
+        .map(|m| m.state.is_active_lock())
+        .unwrap_or(false))
+}
+
+/// Refuse `action` (install, update, uninstall) while an unconfirmed recovery lock is active.
+pub(crate) fn ensure_no_pending_recovery_lock(
+    recovery_dir: &Path,
+    action: &str,
+) -> Result<(), FwError> {
+    if has_pending_recovery_lock(recovery_dir)? {
+        return Err(FwError::new(
+            ErrorCode::StaleRevision,
+            format!(
+                "cannot {action} FWGuard while a recovery transaction is awaiting confirmation; run `fwguard policy confirm` or `fwguard policy rollback` first"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Check whether a systemd unit is currently active (`systemctl is-active <unit>` exits 0).
+pub(crate) fn is_unit_active(runner: &dyn CommandRunner, unit: &str) -> bool {
+    for prog in SYSTEMCTL_PATHS {
+        match runner.run(Path::new(prog), &["is-active", unit]) {
+            Ok(out) => return out.success(),
+            Err(err) if err.code() == ErrorCode::UnsupportedCapability => continue,
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
+/// Run a `systemctl` command using the first available candidate binary path.
+pub(crate) fn run_systemctl(runner: &dyn CommandRunner, args: &[&str]) -> Result<(), FwError> {
+    let mut last_err = None;
+    for prog in SYSTEMCTL_PATHS {
+        match runner.run(Path::new(prog), args) {
+            Ok(out) if out.success() => return Ok(()),
+            Ok(out) => {
+                let mut err = FwError::new(
+                    ErrorCode::ApplyFailed,
+                    format!("systemctl {} failed", args.join(" ")),
+                );
+                if !out.stderr.trim().is_empty() {
+                    err = err.with_detail("stderr", sanitize_summary(out.stderr.trim()));
+                }
+                return Err(err);
+            }
+            Err(err) if err.code() == ErrorCode::UnsupportedCapability => last_err = Some(err),
+            Err(err) => return Err(err),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| {
+        FwError::new(ErrorCode::UnsupportedCapability, "systemctl is unavailable")
+    }))
 }

@@ -28,10 +28,10 @@ Tagging a release (`v*`) triggers [`.github/workflows/release.yml`](../../.githu
 
 **Debian / Ubuntu `.deb` (`amd64` example):**
 ```bash
-curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard_0.1.0_amd64.deb \
+curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard_0.1.1_amd64.deb \
   && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
   && sha256sum --ignore-missing -c SHA256SUMS \
-  && sudo apt-get install -y ./fwguard_0.1.0_amd64.deb
+  && sudo apt-get install -y ./fwguard_0.1.1_amd64.deb
 ```
 
 **Release Tarball + Rust Self-Installer (`x86_64` example):**
@@ -42,7 +42,7 @@ curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard-l
   && tar -xzf fwguard-linux-x86_64.tar.gz \
   && sudo ./fwguard-linux-x86_64/fwguard install
 ```
-*(When `SHA256SUMS` is present alongside the extracted binaries, `fwguard install` verifies every binary's SHA-256 digest in Rust again before copying.)*
+*(When `SHA256SUMS` is present alongside the extracted binaries, `fwguard install` verifies every binary's SHA-256 digest in Rust again before copying. If an older FWGuard installation is already running, `fwguard install` and `.deb` upgrades refuse mid-transaction edits while recovery is armed, preserve existing rules/config, and cleanly restart active `fwguardd` / `fwguard-web` services.)*
 
 ---
 
