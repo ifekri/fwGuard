@@ -34,15 +34,18 @@ jobs:
 
       - name: Compute next version and update manifests
         id: ver
+        env:
+          BUMP_KIND: ${{ inputs.bump }}
+          EXACT_VERSION: ${{ inputs.exact_version || '' }}
         run: |
           set -euo pipefail
           CURRENT="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
-          if [ -n "${{ inputs.exact_version }}" ]; then
-            NEXT="${{ inputs.exact_version#v }}"
+          if [ -n "${EXACT_VERSION}" ]; then
+            NEXT="${EXACT_VERSION#v}"
           else
             CORE="${CURRENT%%-*}"
             IFS='.' read -r MAJOR MINOR PATCH <<< "${CORE}"
-            case "${{ inputs.bump }}" in
+            case "${BUMP_KIND}" in
               major)
                 NEXT="$((MAJOR + 1)).0.0"
                 ;;

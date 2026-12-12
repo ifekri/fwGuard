@@ -232,7 +232,8 @@ jobs:
           cd artifacts
           sha256sum *.tar.gz *.deb > SHA256SUMS
 
-      - name: Attest build provenance
+      - name: Attest build provenance (public repositories)
+        if: github.event.repository.private == false
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |
