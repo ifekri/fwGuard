@@ -2,7 +2,9 @@
 
 **A security-first Linux server firewall, OpenSSH intrusion defense daemon, and independent lockout-recovery system written in pure Rust.**
 
-> **Project Status: `0.1.0-alpha` (Pre-Release)**  
+**Website & Quick Install:** [ifekri.github.io/fwGuard](https://ifekri.github.io/fwGuard/)
+
+> **Project Status: `0.1.1-alpha` (Pre-Release)**  
 > The workspace (`13` Rust crates) builds in release mode and passes its deterministic mocked/in-memory test suite. However, **end-to-end live Linux VM acceptance tests (`nft -f`, `systemd`, real packet probes) have not yet been executed.** Do not deploy unattended onto production servers before running your own VM verification.
 
 ---
@@ -61,34 +63,45 @@
 
 ## Quick Start
 
-### 1. Fast One-Command Install (Pure Rust, Zero `curl | sh`)
+### 1. Fast One-Line Install (Verified Checksum -> Rust Installer)
 
-FWGuard deliberately avoids `curl ... | sh` pipes ([`docs/17-SECURITY.md`](docs/17-SECURITY.md), [`docs/18-INSTALL-UPDATE.md`](docs/18-INSTALL-UPDATE.md)) so remote shell code never runs unverified as `root`. Instead, all installation logic is compiled into the signed/checksummed Rust binary (`fwguard install`) and always initializes the host in safe **observe mode**.
-
-**From source (works immediately):**
+FWGuard keeps **100% of installation, systemd setup, and firewall logic inside the compiled Rust binary (`fwguard install`)** ([`docs/17-SECURITY.md`](docs/17-SECURITY.md), [`docs/18-INSTALL-UPDATE.md`](docs/18-INSTALL-UPDATE.md)). For convenience, the short verified bootstrapper downloads `SHA256SUMS` + the matching `x86_64`/`aarch64` release archive over HTTPS, verifies the cryptographic digest locally, and hands execution straight to `fwguard install` in safe **observe mode**:
 
 ```bash
-git clone https://github.com/ifekri/FWGuard.git && cd FWGuard && cargo build --workspace --release && sudo ./target/release/fwguard install
+curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh
 ```
 
-Preview every action without modifying anything first with `./target/release/fwguard install --plan`.
-
-**From a tagged GitHub Release (checksum-verified `.deb` or tarball via [`.github/workflows/release.yml`](.github/workflows/release.yml)):**
+Useful options (append after `sh -s --`):
 
 ```bash
-# Option A: Debian / Ubuntu .deb package (once a release tag is published)
-curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard_0.1.1_amd64.deb \
-  && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
+# Dry-run preflight without modifying the host
+curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh -s -- --plan
+
+# Install with automatic updates turned OFF (toggle anytime via `fwguard update enable|disable`)
+curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh -s -- --no-auto-update
+
+# Install the SHA256SUMS-verified Debian / Ubuntu .deb package instead
+curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh -s -- --deb
+```
+
+**Manual zero-bootstrap release install (or build from source):**
+
+```bash
+# Option A: Debian / Ubuntu .deb package (checksum-verified manually)
+curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/fwguard_0.1.1_amd64.deb \
+  && curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/SHA256SUMS \
   && sha256sum --ignore-missing -c SHA256SUMS \
   && sudo apt-get install -y ./fwguard_0.1.1_amd64.deb
 
 # Option B: Verified binary archive + pure-Rust `fwguard install`
-curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard-linux-x86_64.tar.gz \
-  && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
+curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/fwguard-linux-x86_64.tar.gz \
+  && curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/SHA256SUMS \
   && sha256sum --ignore-missing -c SHA256SUMS \
   && tar -xzf fwguard-linux-x86_64.tar.gz \
-  && # Pass `--no-auto-update` if you prefer manual updates (`fwguard update disable|enable` later)
-sudo ./fwguard-linux-x86_64/fwguard install
+  && sudo ./fwguard-linux-x86_64/fwguard install
+
+# Option C: Build and install directly from source (add `--plan` first to dry-run)
+git clone https://github.com/ifekri/fwGuard.git && cd fwGuard && cargo build --workspace --release && sudo ./target/release/fwguard install
 ```
 
 ### 2. Build and Test Locally
@@ -163,7 +176,7 @@ For full production/VM installation with `systemd` units, see the [Installation 
 Per [docs/27-DELIVERY-STANDARDS.md](docs/27-DELIVERY-STANDARDS.md), FWGuard distinguishes **implemented and mock-tested code** from **VM-verified features**:
 
 - **Implemented & mock/fixture-tested:** Read-only discovery, canonical `nftables` compiler, semantic diff & explain, two-phase recovery engine (`fwguard-recovery`), single-writer daemon & Unix IPC (`fwguardd`), OpenSSH brute-force threshold detector, curated presets, CLI, and SSR Web Console (`fwguard-web`).
-- **Known gaps in `0.1.0-alpha`:**
+- **Known gaps in `0.1.1-alpha`:**
   - Live Linux VM acceptance testing (`Ubuntu 24.04`, `Debian 12/13` with real `nft -f` and `systemd` timer failover) remains pending.
   - Automatic bans detected by `fw-detectors` are persisted in SQLite and in-memory daemon policy state; automatic live `nft` set updates on each ban are not yet wired into the detector loop.
   - Interactive Ratatui TUI (`MGT-002`), TOTP/WebAuthn MFA for the Web Console, and Cloudflare-style L3/L4 rate-limiting, GeoIP/ASN policy rules, threat feeds, and L7 HTTP WAF/caching are planned (see the [Cloudflare-Style Security Roadmap](docs/guides/cloudflare-roadmap.md)).

@@ -1,19 +1,33 @@
 # Installation & System Setup Guide
 
-> **Pre-release notice (`0.1.0-alpha`):** FWGuard starts strictly in **observe mode** on installation and never applies restrictive firewall rules automatically. Always test on a non-production Linux host or VM (`Ubuntu 22.04/24.04 LTS` or `Debian 12/13`) before enabling enforcement.
+**Project Website:** [https://ifekri.github.io/fwGuard/](https://ifekri.github.io/fwGuard/)
+
+> **Pre-release notice (`0.1.1-alpha`):** FWGuard starts strictly in **observe mode** on installation and never applies restrictive firewall rules automatically. Always test on a non-production Linux host or VM (`Ubuntu 22.04/24.04 LTS` or `Debian 12/13`) before enabling enforcement.
 
 ---
 
-## 0. Fast One-Command Install (Principled & Rust-Native)
+## 0. Fast One-Line Install (Verified Bootstrap -> Pure-Rust `fwguard install`)
 
-FWGuard intentionally **does not** recommend `curl ... | sh` because piping unverified remote scripts straight to `root` bypasses integrity verification and risks partial-download execution ([docs/17-SECURITY.md](../17-SECURITY.md), [docs/18-INSTALL-UPDATE.md](../18-INSTALL-UPDATE.md)).
+FWGuard keeps all host inspection, file staging, systemd unit installation, and update configuration inside the compiled Rust binary `fwguard install` ([docs/17-SECURITY.md](../17-SECURITY.md), [docs/18-INSTALL-UPDATE.md](../18-INSTALL-UPDATE.md)) and never executes remote firewall logic in shell.
 
-Instead, installation logic is implemented in Rust inside `fw-installer` (`fwguard install`), verifying SHA-256 manifests and host compatibility before staging any file.
+### Option A: Verified Short Bootstrapper (Recommended for Quick Setup)
 
-### Option A: One-Line Build & Install from Source (Works Today)
+The bootstrap script at [https://ifekri.github.io/fwGuard/install.sh](https://ifekri.github.io/fwGuard/install.sh) downloads `SHA256SUMS` + the matching `x86_64`/`aarch64` release archive over HTTPS, verifies the archive SHA-256 digest before extracting, and invokes `fwguard install` (which re-verifies every binary against `SHA256SUMS` in Rust):
 
 ```bash
-git clone https://github.com/ifekri/FWGuard.git && cd FWGuard && cargo build --workspace --release && sudo ./target/release/fwguard install
+curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh
+```
+
+Common flags passed via `sh -s --`:
+- `--plan`: Preview every action without modifying the host.
+- `--no-auto-update`: Disable `fwguard-updater.timer` on installation.
+- `--deb`: Download and verify the `amd64`/`arm64` `.deb` package instead and install via `apt-get`.
+- `--version v0.1.1`: Pin a specific release tag instead of `latest`.
+
+### Option B: One-Line Build & Install from Source
+
+```bash
+git clone https://github.com/ifekri/fwGuard.git && cd fwGuard && cargo build --workspace --release && sudo ./target/release/fwguard install
 ```
 
 Preview the exact actions first with zero changes:
@@ -22,22 +36,22 @@ Preview the exact actions first with zero changes:
 ./target/release/fwguard install --plan
 ```
 
-### Option B: Checksum-Verified Release Install (Once a GitHub Release Tag Is Published)
+### Option C: Manual Checksum-Verified Release Install
 
-Tagging a release (`v*`) triggers [`.github/workflows/release.yml`](../../.github/workflows/release.yml) to publish signed build provenance, `SHA256SUMS`, `.deb` packages (`amd64` / `arm64`), and `.tar.gz` bundles (`x86_64` / `aarch64`):
+Tagging a release (`v*`) triggers [`.github/workflows/release.yml`](../../.github/workflows/release.yml) to publish `SHA256SUMS`, `.deb` packages (`amd64` / `arm64`), and `.tar.gz` bundles (`x86_64` / `aarch64`):
 
 **Debian / Ubuntu `.deb` (`amd64` example):**
 ```bash
-curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard_0.1.1_amd64.deb \
-  && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
+curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/fwguard_0.1.1_amd64.deb \
+  && curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/SHA256SUMS \
   && sha256sum --ignore-missing -c SHA256SUMS \
   && sudo apt-get install -y ./fwguard_0.1.1_amd64.deb
 ```
 
 **Release Tarball + Rust Self-Installer (`x86_64` example):**
 ```bash
-curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard-linux-x86_64.tar.gz \
-  && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
+curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/fwguard-linux-x86_64.tar.gz \
+  && curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/SHA256SUMS \
   && sha256sum --ignore-missing -c SHA256SUMS \
   && tar -xzf fwguard-linux-x86_64.tar.gz \
   && sudo ./fwguard-linux-x86_64/fwguard install
