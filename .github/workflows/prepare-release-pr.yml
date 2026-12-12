@@ -89,6 +89,4 @@ jobs:
             --base main \
             --head "${BRANCH}" \
             --title "chore(release): release v${NEXT}" \
-            --body "Automated release preparation for \`v${NEXT}\`.
-
-Once reviewed, approved, and merged into \`main\`, [\`.github/workflows/release.yml\`](.github/workflows/release.yml) will automatically compile verified binaries (\`x86_64\` & \`aarch64\`), package \`.tar.gz\` and \`.deb\` installers, sign \`SHA256SUMS\` build provenance, and publish the GitHub Release for auto-updating hosts."
+            --body "Automated release preparation for v${NEXT}. Once reviewed, approved, and merged into main, .github/workflows/release.yml will compile x86_64 and aarch64 binaries, package .tar.gz and .deb installers, generate SHA256SUMS, and publish the GitHub Release for auto-updating hosts."
