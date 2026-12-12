@@ -32,68 +32,12 @@ impl Store {
     /// `0600` on Unix, applies strict PRAGMAs and runs migrations atomically.
     pub fn open_hardened(path: &Path) -> Result<Self, FwError> {
         verify_no_symlink_components(path)?;
+        ensure_target_is_regular_or_absent(path)?;
         if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                if parent.exists() {
-                    let meta = fs::symlink_metadata(parent).map_err(|_| {
-                        FwError::new(
-                            ErrorCode::StorageUnavailable,
-                            "could not inspect storage parent directory",
-                        )
-                    })?;
-                    if meta.file_type().is_symlink() || !meta.is_dir() {
-                        return Err(FwError::new(
-                            ErrorCode::VerificationFailed,
-                            "storage parent path must be a real directory, not a symlink",
-                        ));
-                    }
-                } else {
-                    fs::create_dir_all(parent).map_err(|_| {
-                        FwError::new(
-                            ErrorCode::StorageUnavailable,
-                            "could not create storage parent directory",
-                        )
-                    })?;
-                }
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    fs::set_permissions(parent, fs::Permissions::from_mode(0o700)).map_err(
-                        |_| {
-                            FwError::new(
-                                ErrorCode::StorageUnavailable,
-                                "could not enforce 0700 permissions on storage directory",
-                            )
-                        },
-                    )?;
-                }
-            }
-        }
-        if path.exists() {
-            let meta = fs::symlink_metadata(path).map_err(|_| {
-                FwError::new(
-                    ErrorCode::StorageUnavailable,
-                    "could not inspect database file",
-                )
-            })?;
-            if meta.file_type().is_symlink() || !meta.is_file() {
-                return Err(FwError::new(
-                    ErrorCode::VerificationFailed,
-                    "database path must be a regular file, not a symlink or special file",
-                ));
-            }
+            prepare_parent_dir(parent)?;
         }
         let mut connection = Connection::open(path).map_err(storage_error)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(|_| {
-                FwError::new(
-                    ErrorCode::StorageUnavailable,
-                    "could not enforce 0600 permissions on database file",
-                )
-            })?;
-        }
+        enforce_unix_file_mode(path)?;
         Self::configure(&connection)?;
         migrate(&mut connection)?;
         Ok(Self { connection })
@@ -149,6 +93,104 @@ fn verify_no_symlink_components(path: &Path) -> Result<(), FwError> {
             }
         }
     }
+    Ok(())
+}
+
+/// Ensure an existing target path is a regular file (reject directories, symlinks, and special files).
+fn ensure_target_is_regular_or_absent(path: &Path) -> Result<(), FwError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.is_file() {
+                return Err(FwError::new(
+                    ErrorCode::VerificationFailed,
+                    "database path must be a regular file, not a symlink or special file",
+                ));
+            }
+            Ok(())
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err(FwError::new(
+            ErrorCode::StorageUnavailable,
+            "could not inspect database file",
+        )),
+    }
+}
+
+/// Verify or create the parent directory for a hardened database path.
+fn prepare_parent_dir(parent: &Path) -> Result<(), FwError> {
+    if parent.as_os_str().is_empty() {
+        return Ok(());
+    }
+    let created = match fs::symlink_metadata(parent) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.is_dir() {
+                return Err(FwError::new(
+                    ErrorCode::VerificationFailed,
+                    "storage parent path must be a real directory, not a symlink",
+                ));
+            }
+            false
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            fs::create_dir_all(parent).map_err(|_| {
+                FwError::new(
+                    ErrorCode::StorageUnavailable,
+                    "could not create storage parent directory",
+                )
+            })?;
+            true
+        }
+        Err(_) => {
+            return Err(FwError::new(
+                ErrorCode::StorageUnavailable,
+                "could not inspect storage parent directory",
+            ));
+        }
+    };
+    enforce_unix_parent_mode(parent, created)
+}
+
+#[cfg(unix)]
+fn enforce_unix_parent_mode(parent: &Path, created: bool) -> Result<(), FwError> {
+    use std::os::unix::fs::PermissionsExt;
+    let meta = fs::symlink_metadata(parent).map_err(|_| {
+        FwError::new(
+            ErrorCode::StorageUnavailable,
+            "could not inspect storage parent directory",
+        )
+    })?;
+    let mode = meta.permissions().mode();
+    // Enforce 0700 on created directories and dedicated non-sticky storage parents,
+    // without touching shared sticky directories such as `/tmp`.
+    if created || ((mode & 0o1000) == 0 && (mode & 0o777) != 0o700) {
+        fs::set_permissions(parent, fs::Permissions::from_mode(0o700)).map_err(|_| {
+            FwError::new(
+                ErrorCode::StorageUnavailable,
+                "could not enforce 0700 permissions on storage directory",
+            )
+        })?;
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn enforce_unix_parent_mode(_parent: &Path, _created: bool) -> Result<(), FwError> {
+    Ok(())
+}
+
+#[cfg(unix)]
+fn enforce_unix_file_mode(path: &Path) -> Result<(), FwError> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(|_| {
+        FwError::new(
+            ErrorCode::StorageUnavailable,
+            "could not enforce 0600 permissions on database file",
+        )
+    })
+}
+
+#[cfg(not(unix))]
+fn enforce_unix_file_mode(_path: &Path) -> Result<(), FwError> {
     Ok(())
 }
 
@@ -235,6 +277,58 @@ mod tests {
         let db = dir.path().join("state.db");
         let store = Store::open_hardened(&db).expect("open");
         assert_eq!(store.schema_version().expect("version"), 2);
+    }
+
+    #[test]
+    fn hardened_open_creates_nested_parent_directory() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let nested = dir.path().join("nested").join("state");
+        let db = nested.join("state.db");
+        let store = Store::open_hardened(&db).expect("open");
+        assert_eq!(store.schema_version().expect("version"), 2);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let dir_mode = fs::metadata(&nested)
+                .expect("dir meta")
+                .permissions()
+                .mode()
+                & 0o777;
+            let file_mode = fs::metadata(&db).expect("file meta").permissions().mode() & 0o777;
+            assert_eq!(dir_mode, 0o700);
+            assert_eq!(file_mode, 0o600);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn hardened_open_rejects_broken_symlink_and_preserves_sticky_parent() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let link = dir.path().join("broken-link.db");
+        symlink(dir.path().join("missing-target.db"), &link).expect("symlink");
+        let err = Store::open_hardened(&link).expect_err("symlink must be rejected");
+        assert_eq!(err.code(), ErrorCode::VerificationFailed);
+
+        let shared = dir.path().join("shared-sticky");
+        fs::create_dir(&shared).expect("mkdir");
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o1777)).expect("sticky chmod");
+        let db = shared.join("state.db");
+        let store = Store::open_hardened(&db).expect("open inside sticky dir");
+        assert_eq!(store.schema_version().expect("version"), 2);
+        assert_eq!(
+            fs::metadata(&shared)
+                .expect("shared meta")
+                .permissions()
+                .mode()
+                & 0o1777,
+            0o1777
+        );
+        assert_eq!(
+            fs::metadata(&db).expect("db meta").permissions().mode() & 0o777,
+            0o600
+        );
     }
 
     #[test]
