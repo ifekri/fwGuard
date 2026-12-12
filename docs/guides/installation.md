@@ -12,10 +12,10 @@ FWGuard keeps all host inspection, file staging, systemd unit installation, and 
 
 ### Option A: Verified Short Bootstrapper (Recommended for Quick Setup)
 
-The bootstrap script at [https://ifekri.github.io/fwGuard/install.sh](https://ifekri.github.io/fwGuard/install.sh) downloads `SHA256SUMS` + the matching `x86_64`/`aarch64` release archive over HTTPS, verifies the archive SHA-256 digest before extracting, and invokes `fwguard install` (which re-verifies every binary against `SHA256SUMS` in Rust):
+The bootstrap script at [https://ifekri.github.io/fwguard.sh](https://ifekri.github.io/fwguard.sh) (mirror: [https://ifekri.github.io/fwGuard/install.sh](https://ifekri.github.io/fwGuard/install.sh)) downloads `SHA256SUMS` + the matching `x86_64`/`aarch64` release archive over HTTPS, verifies the archive SHA-256 digest before extracting, and invokes `fwguard install` (which re-verifies every binary against `SHA256SUMS` in Rust):
 
 ```bash
-curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh
+curl -fsSL https://ifekri.github.io/fwguard.sh | sh
 ```
 
 Common flags passed via `sh -s --`:

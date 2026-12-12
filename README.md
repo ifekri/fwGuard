@@ -68,21 +68,22 @@
 FWGuard keeps **100% of installation, systemd setup, and firewall logic inside the compiled Rust binary (`fwguard install`)** ([`docs/17-SECURITY.md`](docs/17-SECURITY.md), [`docs/18-INSTALL-UPDATE.md`](docs/18-INSTALL-UPDATE.md)). For convenience, the short verified bootstrapper downloads `SHA256SUMS` + the matching `x86_64`/`aarch64` release archive over HTTPS, verifies the cryptographic digest locally, and hands execution straight to `fwguard install` in safe **observe mode**:
 
 ```bash
-curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh
+curl -fsSL https://ifekri.github.io/fwguard.sh | sh
 ```
 
 Useful options (append after `sh -s --`):
 
 ```bash
 # Dry-run preflight without modifying the host
-curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh -s -- --plan
+curl -fsSL https://ifekri.github.io/fwguard.sh | sh -s -- --plan
 
 # Install with automatic updates turned OFF (toggle anytime via `fwguard update enable|disable`)
-curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh -s -- --no-auto-update
+curl -fsSL https://ifekri.github.io/fwguard.sh | sh -s -- --no-auto-update
 
 # Install the SHA256SUMS-verified Debian / Ubuntu .deb package instead
-curl -fsSL https://ifekri.github.io/fwGuard/install.sh | sh -s -- --deb
+curl -fsSL https://ifekri.github.io/fwguard.sh | sh -s -- --deb
 ```
+*(Mirror on the project site: `https://ifekri.github.io/fwGuard/install.sh`.)*
 
 **Manual zero-bootstrap release install (or build from source):**
 
