@@ -189,7 +189,10 @@ impl Store {
         validate_timestamp("created_at_utc", &ban.created_at_utc)?;
         validate_timestamp("expires_at_utc", &ban.expires_at_utc)?;
         if !matches!(ban.status.as_str(), "active" | "expired" | "revoked") {
-            return Err(FwError::invalid("status", "expected active, expired or revoked"));
+            return Err(FwError::invalid(
+                "status",
+                "expected active, expired or revoked",
+            ));
         }
         self.connection()
             .execute(

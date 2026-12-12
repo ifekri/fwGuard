@@ -204,12 +204,48 @@ fn compile_inner(
 
     out.push_str(&format!("table {TABLE_FAMILY} {TABLE} {{\n"));
 
-    let protected_allow4 = collect_entries(&policy, IpEntryAction::Allow, AddressFamily::V4, true, now_utc);
-    let protected_allow6 = collect_entries(&policy, IpEntryAction::Allow, AddressFamily::V6, true, now_utc);
-    let allow4 = collect_entries(&policy, IpEntryAction::Allow, AddressFamily::V4, false, now_utc);
-    let allow6 = collect_entries(&policy, IpEntryAction::Allow, AddressFamily::V6, false, now_utc);
-    let deny4 = collect_entries(&policy, IpEntryAction::Block, AddressFamily::V4, false, now_utc);
-    let deny6 = collect_entries(&policy, IpEntryAction::Block, AddressFamily::V6, false, now_utc);
+    let protected_allow4 = collect_entries(
+        &policy,
+        IpEntryAction::Allow,
+        AddressFamily::V4,
+        true,
+        now_utc,
+    );
+    let protected_allow6 = collect_entries(
+        &policy,
+        IpEntryAction::Allow,
+        AddressFamily::V6,
+        true,
+        now_utc,
+    );
+    let allow4 = collect_entries(
+        &policy,
+        IpEntryAction::Allow,
+        AddressFamily::V4,
+        false,
+        now_utc,
+    );
+    let allow6 = collect_entries(
+        &policy,
+        IpEntryAction::Allow,
+        AddressFamily::V6,
+        false,
+        now_utc,
+    );
+    let deny4 = collect_entries(
+        &policy,
+        IpEntryAction::Block,
+        AddressFamily::V4,
+        false,
+        now_utc,
+    );
+    let deny6 = collect_entries(
+        &policy,
+        IpEntryAction::Block,
+        AddressFamily::V6,
+        false,
+        now_utc,
+    );
     let temp4 = collect_temp_entries(&policy, AddressFamily::V4, now_utc);
     let temp6 = collect_temp_entries(&policy, AddressFamily::V6, now_utc);
 
@@ -349,9 +385,7 @@ fn write_set(
 }
 
 fn write_kernel_essentials(out: &mut String) -> usize {
-    out.push_str(
-        "        iifname \"lo\" counter accept comment \"kernel_essential loopback\"\n",
-    );
+    out.push_str("        iifname \"lo\" counter accept comment \"kernel_essential loopback\"\n");
     out.push_str(
         "        ct state established,related counter accept comment \"kernel_essential conntrack established\"\n",
     );

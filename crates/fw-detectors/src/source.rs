@@ -72,9 +72,9 @@ pub struct FileTailSource {
 impl FileTailSource {
     /// Open a production allowlisted auth log path (`/var/log/auth.log` or `/var/log/secure`).
     pub fn open_allowlisted(path: &Path, cursor: Option<&LogCursor>) -> Result<Self, FwError> {
-        let path_str = path.to_str().ok_or_else(|| {
-            FwError::invalid("log_path", "log path must be valid UTF-8")
-        })?;
+        let path_str = path
+            .to_str()
+            .ok_or_else(|| FwError::invalid("log_path", "log path must be valid UTF-8"))?;
         if !ALLOWED_LOG_PATHS.contains(&path_str) {
             return Err(FwError::invalid(
                 "log_path",
@@ -97,7 +97,10 @@ impl FileTailSource {
             || filename == "."
             || filename == ".."
         {
-            return Err(FwError::invalid("filename", "log filename must be a single segment"));
+            return Err(FwError::invalid(
+                "filename",
+                "log filename must be a single segment",
+            ));
         }
         let path = allowed_root.join(filename);
         Self::open_verified_regular(&path, cursor)
@@ -139,9 +142,8 @@ impl FileTailSource {
 impl LogSource for FileTailSource {
     fn poll(&mut self, max_lines: usize) -> Result<LogBatch, FwError> {
         let cap = max_lines.clamp(1, MAX_BATCH_LINES);
-        let meta = fs::symlink_metadata(&self.path).map_err(|_| {
-            FwError::new(ErrorCode::NotFound, "log file is unavailable")
-        })?;
+        let meta = fs::symlink_metadata(&self.path)
+            .map_err(|_| FwError::new(ErrorCode::NotFound, "log file is unavailable"))?;
         if meta.file_type().is_symlink() || !meta.is_file() {
             return Err(FwError::new(
                 ErrorCode::VerificationFailed,
@@ -167,12 +169,10 @@ impl LogSource for FileTailSource {
             });
         }
 
-        let mut file = File::open(&self.path).map_err(|_| {
-            FwError::new(ErrorCode::StorageUnavailable, "could not open log file")
-        })?;
-        file.seek(SeekFrom::Start(self.offset)).map_err(|_| {
-            FwError::new(ErrorCode::StorageUnavailable, "could not seek log file")
-        })?;
+        let mut file = File::open(&self.path)
+            .map_err(|_| FwError::new(ErrorCode::StorageUnavailable, "could not open log file"))?;
+        file.seek(SeekFrom::Start(self.offset))
+            .map_err(|_| FwError::new(ErrorCode::StorageUnavailable, "could not seek log file"))?;
 
         let mut reader = BufReader::new(file);
         let mut records = Vec::new();
@@ -287,7 +287,8 @@ impl LogSource for JournaldSource<'_> {
                         }
                         let trimmed = raw_line.trim();
                         if !trimmed.is_empty() {
-                            let bounded: String = trimmed.chars().take(MAX_LOG_LINE_BYTES).collect();
+                            let bounded: String =
+                                trimmed.chars().take(MAX_LOG_LINE_BYTES).collect();
                             records.push(RawLogRecord {
                                 origin_source: "journald".to_owned(),
                                 line: bounded,
@@ -384,7 +385,10 @@ mod tests {
         assert!(tail.poll(10).unwrap().records.is_empty());
 
         // Append two new lines.
-        let mut f = fs::OpenOptions::new().append(true).open(&file_path).unwrap();
+        let mut f = fs::OpenOptions::new()
+            .append(true)
+            .open(&file_path)
+            .unwrap();
         writeln!(f, "line one").unwrap();
         writeln!(f, "line two").unwrap();
         drop(f);

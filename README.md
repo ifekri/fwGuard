@@ -3,7 +3,7 @@
 **A security-first Linux server firewall, OpenSSH intrusion defense daemon, and independent lockout-recovery system written in pure Rust.**
 
 > **Project Status: `0.1.0-alpha` (Pre-Release)**  
-> The core workspace (`12` Rust crates) builds and passes **320 deterministic unit and integration tests** using mocked runners, host fixtures, and in-memory SQLite. However, **end-to-end live Linux VM acceptance tests (`nft -f`, `systemd`, real packet probes) and `.deb` packaging have not yet been executed.** Do not deploy unattended onto production servers before running your own VM verification.
+> The workspace (`13` Rust crates) builds in release mode and passes its deterministic mocked/in-memory test suite. However, **end-to-end live Linux VM acceptance tests (`nft -f`, `systemd`, real packet probes) have not yet been executed.** Do not deploy unattended onto production servers before running your own VM verification.
 
 ---
 
@@ -52,14 +52,44 @@
 | [`fw-ipc`](crates/fw-ipc) | Length-prefixed JSON envelopes, `SO_PEERCRED` role authorization, idempotency cache |
 | [`fw-daemon`](crates/fw-daemon) | Privileged single-writer `fwguardd` daemon, Unix socket server, live kernel/SSH traffic collector |
 | [`fw-web`](crates/fw-web) | Unprivileged Axum SSR web console (`fwguard-web`), Argon2id auth, stealth slug, TLS 1.3, SSE `/logs` |
-| [`fw-cli`](crates/fw-cli) | `fwguard` CLI binary for local inspection and authenticated daemon administration |
+| [`fw-cli`](crates/fw-cli) | `fwguard` CLI binary for local inspection, installation, and daemon administration |
+| [`fw-installer`](crates/fw-installer) | Pure-Rust safe installer/uninstaller with SHA-256 verification and observe-mode systemd setup |
 | [`fw-testkit`](crates/fw-testkit) | Shared deterministic test fakes, host fixtures, and fixed clocks |
 
 ---
 
 ## Quick Start
 
-### 1. Build and Test Locally
+### 1. Fast One-Command Install (Pure Rust, Zero `curl | sh`)
+
+FWGuard deliberately avoids `curl ... | sh` pipes ([`docs/17-SECURITY.md`](docs/17-SECURITY.md), [`docs/18-INSTALL-UPDATE.md`](docs/18-INSTALL-UPDATE.md)) so remote shell code never runs unverified as `root`. Instead, all installation logic is compiled into the signed/checksummed Rust binary (`fwguard install`) and always initializes the host in safe **observe mode**.
+
+**From source (works immediately):**
+
+```bash
+git clone https://github.com/ifekri/FWGuard.git && cd FWGuard && cargo build --workspace --release && sudo ./target/release/fwguard install
+```
+
+Preview every action without modifying anything first with `./target/release/fwguard install --plan`.
+
+**From a tagged GitHub Release (checksum-verified `.deb` or tarball via [`.github/workflows/release.yml`](.github/workflows/release.yml)):**
+
+```bash
+# Option A: Debian / Ubuntu .deb package (once a release tag is published)
+curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard_0.1.0_amd64.deb \
+  && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
+  && sha256sum --ignore-missing -c SHA256SUMS \
+  && sudo apt-get install -y ./fwguard_0.1.0_amd64.deb
+
+# Option B: Verified binary archive + pure-Rust `fwguard install`
+curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard-linux-x86_64.tar.gz \
+  && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
+  && sha256sum --ignore-missing -c SHA256SUMS \
+  && tar -xzf fwguard-linux-x86_64.tar.gz \
+  && sudo ./fwguard-linux-x86_64/fwguard install
+```
+
+### 2. Build and Test Locally
 
 ```bash
 git clone https://github.com/ifekri/FWGuard.git
@@ -72,7 +102,7 @@ cargo test --workspace --all-features
 cargo build --workspace --release
 ```
 
-### 2. Try Read-Only Host Discovery & Policy Compilation
+### 3. Try Read-Only Host Discovery & Policy Compilation
 
 ```bash
 # Inspect local host OS, kernel, nftables, SSH listeners, and active firewall owners
@@ -88,7 +118,7 @@ cargo build --workspace --release
   --src 203.0.113.42 --dst 192.0.2.10 --port 22 --proto tcp --direction in
 ```
 
-### 3. Preview the Web Console (No Root Required)
+### 4. Preview the Web Console (No Root Required)
 
 ```bash
 printf '%s\n' 'CorrectHorseBattery99!' | ./target/release/fwguard-web \
@@ -132,7 +162,7 @@ Per [docs/27-DELIVERY-STANDARDS.md](docs/27-DELIVERY-STANDARDS.md), FWGuard dist
 
 - **Implemented & mock/fixture-tested:** Read-only discovery, canonical `nftables` compiler, semantic diff & explain, two-phase recovery engine (`fwguard-recovery`), single-writer daemon & Unix IPC (`fwguardd`), OpenSSH brute-force threshold detector, curated presets, CLI, and SSR Web Console (`fwguard-web`).
 - **Known gaps in `0.1.0-alpha`:**
-  - Live Linux VM acceptance testing (`Ubuntu 24.04`, `Debian 12/13` with real `nft -f` and `systemd` timer failover) and `.deb` packaging remain pending.
+  - Live Linux VM acceptance testing (`Ubuntu 24.04`, `Debian 12/13` with real `nft -f` and `systemd` timer failover) remains pending.
   - Automatic bans detected by `fw-detectors` are persisted in SQLite and in-memory daemon policy state; automatic live `nft` set updates on each ban are not yet wired into the detector loop.
   - Interactive Ratatui TUI (`MGT-002`), TOTP/WebAuthn MFA for the Web Console, and Cloudflare-style L3/L4 rate-limiting, GeoIP/ASN policy rules, threat feeds, and L7 HTTP WAF/caching are planned (see the [Cloudflare-Style Security Roadmap](docs/guides/cloudflare-roadmap.md)).
 

@@ -512,6 +512,7 @@ dependencies = [
  "clap",
  "fw-core",
  "fw-daemon",
+ "fw-installer",
  "fw-ipc",
  "fw-nft",
  "fw-platform",
@@ -565,6 +566,21 @@ dependencies = [
  "fw-nft",
  "fw-platform",
  "fw-policy",
+ "fw-testkit",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "fw-installer"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "fw-core",
+ "fw-nft",
+ "fw-platform",
+ "fw-recovery",
  "fw-testkit",
  "serde",
  "serde_json",

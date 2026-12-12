@@ -55,7 +55,11 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("fwguard-recovery: {}: {}", error.code().as_str(), error.message());
+            eprintln!(
+                "fwguard-recovery: {}: {}",
+                error.code().as_str(),
+                error.message()
+            );
             ExitCode::from(error.exit_code())
         }
     }
@@ -80,7 +84,8 @@ fn run(cli: &Cli) -> Result<String, FwError> {
         Command::Status => {
             let status = engine.status()?;
             if cli.json {
-                let text = serde_json::to_string_pretty(&status).unwrap_or_else(|_| "null".to_owned());
+                let text =
+                    serde_json::to_string_pretty(&status).unwrap_or_else(|_| "null".to_owned());
                 Ok(format!("{text}\n"))
             } else {
                 match status {

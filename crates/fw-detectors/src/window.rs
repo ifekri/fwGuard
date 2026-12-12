@@ -246,13 +246,16 @@ impl SshDetector {
         let window_cutoff = now_utc - Duration::seconds(self.config.window_seconds as i64);
         let repeat_cutoff = now_utc - Duration::seconds(self.config.repeat_window_seconds as i64);
 
-        let entry = self.tracked.entry(source_ip).or_insert_with(|| IpWindowState {
-            failures: VecDeque::new(),
-            offense_count: 0,
-            last_offense_at: None,
-            cooldown_until: None,
-            last_seen_at: now_utc,
-        });
+        let entry = self
+            .tracked
+            .entry(source_ip)
+            .or_insert_with(|| IpWindowState {
+                failures: VecDeque::new(),
+                offense_count: 0,
+                last_offense_at: None,
+                cooldown_until: None,
+                last_seen_at: now_utc,
+            });
 
         entry.last_seen_at = now_utc;
 
@@ -415,7 +418,9 @@ mod tests {
     use fw_policy::presets::{build_preset, PresetContext, PresetId};
 
     fn t0() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0).single().unwrap()
+        Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0)
+            .single()
+            .unwrap()
     }
 
     fn failed_line(ip: &str, port: u16, ts: DateTime<Utc>) -> String {
@@ -497,7 +502,10 @@ mod tests {
         for (ip, expected) in [
             ("127.0.0.1", ExemptionReasonCode::Loopback),
             ("::1", ExemptionReasonCode::Loopback),
-            ("213.134.12.26", ExemptionReasonCode::ProtectedManagementPeer),
+            (
+                "213.134.12.26",
+                ExemptionReasonCode::ProtectedManagementPeer,
+            ),
             ("192.0.2.44", ExemptionReasonCode::PolicyIgnoreEntry),
         ] {
             for i in 0..10u16 {
@@ -519,7 +527,8 @@ mod tests {
 
     #[test]
     fn duplicate_invalid_user_and_failed_password_counts_once() {
-        let mut detector = SshDetector::new(SensitivityProfile::Strict.config(), ExemptionSet::default());
+        let mut detector =
+            SshDetector::new(SensitivityProfile::Strict.config(), ExemptionSet::default());
         let ts = t0();
         let l1 = format!(
             "{} srv sshd[1]: Invalid user ghost from 203.0.113.90 port 55555",
@@ -531,14 +540,21 @@ mod tests {
         );
         let (_, d1) = detector.ingest_line(&l1, "journald", ts).unwrap();
         let (_, d2) = detector.ingest_line(&l2, "journald", ts).unwrap();
-        assert!(matches!(d1, DetectorDecision::Counted { failures_in_window: 1, .. }));
+        assert!(matches!(
+            d1,
+            DetectorDecision::Counted {
+                failures_in_window: 1,
+                ..
+            }
+        ));
         assert_eq!(d2, DetectorDecision::Duplicate);
         assert_eq!(detector.metrics().duplicates_dropped, 1);
     }
 
     #[test]
     fn proposal_converts_cleanly_into_timed_nft_temp_set() {
-        let mut detector = SshDetector::new(SensitivityProfile::Strict.config(), ExemptionSet::default());
+        let mut detector =
+            SshDetector::new(SensitivityProfile::Strict.config(), ExemptionSet::default());
         let mut proposal = None;
         for i in 0..3u16 {
             let ts = t0() + Duration::seconds(i64::from(i) * 2);

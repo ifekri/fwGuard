@@ -139,9 +139,12 @@ impl I18n {
             // every technical token explicitly in `<span dir="ltr" class="bidi-isolate">`.
             bundle.set_use_isolating(false);
             for (ns, source) in locale.ftl_sources() {
-                let resource = FluentResource::try_new((*source).to_owned())
-                    .unwrap_or_else(|(_, errs)| {
-                        panic!("invalid Fluent syntax in {}/{ns}.ftl: {errs:?}", locale.bcp47())
+                let resource =
+                    FluentResource::try_new((*source).to_owned()).unwrap_or_else(|(_, errs)| {
+                        panic!(
+                            "invalid Fluent syntax in {}/{ns}.ftl: {errs:?}",
+                            locale.bcp47()
+                        )
                     });
                 bundle.add_resource(resource).unwrap_or_else(|errs| {
                     panic!(
@@ -306,6 +309,9 @@ mod tests {
     #[test]
     fn variable_interpolation_works() {
         let i18n = I18n::load();
-        assert_eq!(i18n.t_args(Locale::En, "status-revision", &[("rev", "7")]), "Revision 7");
+        assert_eq!(
+            i18n.t_args(Locale::En, "status-revision", &[("rev", "7")]),
+            "Revision 7"
+        );
     }
 }

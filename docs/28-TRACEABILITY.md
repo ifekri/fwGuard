@@ -136,7 +136,7 @@ Additional crates (`fw-recovery`, `fw-detectors`, `fw-daemon`, `fw-web`), curate
 | OpenSSH intrusion detector | `fw-detectors` | Bounded `journald` & allowlisted file tailers, linear-time parser, deduplication, sliding window, protected-peer exemptions | Unit + synthetic attack wave tests | Live `journald` + immediate kernel `nft` set sync on ban (`AC-012`) |
 | Curated profiles & CLI | `fw-policy`, `fw-cli` | `observe`, `ssh-shield`, `web-server`, `web-tls-only`, `mail-server`; `profile`/`policy`/`ip`/`detectors`/`audit` subcommands | Unit tested with stub transport/fixtures | Ratatui TUI (`T034`), live daemon CLI integration |
 | Optional Web Console | `fw-web` | SSR Axum server, Argon2id auth, 8-char stealth login slug, CSRF, rate limit, TLS 1.3 (`rustls`/`rcgen`), `/logs` SSE stream | Integration tested with `PreviewBackend` | TOTP/WebAuthn MFA, live `fwguardd` socket test |
-| Packaging & units | `packaging/systemd/` | `fwguardd.service`, `fwguard-recovery.service/.timer`, `fwguard-web.service` (loopback default) | Static review | Debian `.deb` packaging (`T036`), live systemd hardening matrix |
+| Packaging & installer | `fw-installer`, `packaging/systemd/`, `.github/workflows/release.yml` | Pure-Rust `fwguard install`/`uninstall` with SHA-256 verification, hardened systemd units, `.deb` & tarball release workflow | Unit tested with staged temp roots & `FakeCommandRunner` | Live Debian/Ubuntu VM install/reinstall/upgrade/uninstall matrix (`AC-016`) |
 
 ## Verification workflow
 

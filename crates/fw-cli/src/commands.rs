@@ -11,6 +11,10 @@ use chrono::{DateTime, Utc};
 use fw_core::addr::{parse_ip, AddressFamily};
 use fw_core::domain::{Direction, Protocol};
 use fw_core::error::{ErrorCode, FwError};
+use fw_installer::{
+    execute_install, execute_uninstall, InstallContext, InstallOptions, InstallPaths,
+    UninstallOptions, UninstallPolicyAction,
+};
 use fw_ipc::envelope::{RequestEnvelope, ResponseEnvelope};
 use fw_ipc::method::Method;
 use fw_nft::compile::{compile_checked, CompileInput, CompiledPolicy, TableState};
@@ -115,7 +119,9 @@ pub fn status_with_daemon(
             let active_bans = data["active_bans_count"].as_u64().unwrap_or(0);
             let detector_profile = data["detector_profile"].as_str().unwrap_or("balanced");
             let recovery_state = data["recovery"]["state"].as_str().unwrap_or("idle");
-            let os_name = data["host"]["os"]["pretty_name"].as_str().unwrap_or("unknown");
+            let os_name = data["host"]["os"]["pretty_name"]
+                .as_str()
+                .unwrap_or("unknown");
             let kernel = data["host"]["kernel"].as_str().unwrap_or("unknown");
             let cap_state = data["host"]["capability"]["state"]
                 .as_str()
@@ -128,10 +134,14 @@ pub fn status_with_daemon(
             ));
             text.push_str(&format!("mode: {mode}\n"));
             text.push_str(&format!("revision: {rev}\n"));
-            text.push_str(&format!("rules: {rules} (ip_entries: {ip_entries}, active_bans: {active_bans})\n"));
+            text.push_str(&format!(
+                "rules: {rules} (ip_entries: {ip_entries}, active_bans: {active_bans})\n"
+            ));
             text.push_str(&format!("ssh detector: {detector_profile}\n"));
             text.push_str(&format!("recovery: {recovery_state}\n"));
-            text.push_str(&format!("host: {os_name} (kernel {kernel}, capability {cap_state})\n"));
+            text.push_str(&format!(
+                "host: {os_name} (kernel {kernel}, capability {cap_state})\n"
+            ));
             Ok(CommandOutput::ok(text))
         }
         Err(err)
@@ -154,7 +164,8 @@ pub fn status(
     now: DateTime<Utc>,
 ) -> Result<CommandOutput, FwError> {
     let report = discover_host(runner, probe, now)?;
-    let host_supported = report.capability.state == fw_platform::capability::SupportState::Supported;
+    let host_supported =
+        report.capability.state == fw_platform::capability::SupportState::Supported;
     if json {
         let payload = json!({
             "schema_version": 1,
@@ -972,7 +983,12 @@ pub fn detectors_events(
     limit: usize,
     json_out: bool,
 ) -> Result<CommandOutput, FwError> {
-    let data = call_daemon(transport, Method::EventsQuery, None, json!({"limit": limit}))?;
+    let data = call_daemon(
+        transport,
+        Method::EventsQuery,
+        None,
+        json!({"limit": limit}),
+    )?;
     if json_out {
         return Ok(CommandOutput::ok(render_json(&data)?));
     }
@@ -992,6 +1008,190 @@ pub fn audit_query(
     }
     let count = data["audit"].as_array().map(Vec::len).unwrap_or(0);
     Ok(CommandOutput::ok(format!("audit_records: {count}\n")))
+}
+
+/// `fwguard install`: stage FWGuard binaries, hardened dirs, and systemd units in observe mode.
+#[allow(clippy::too_many_arguments)]
+pub fn install_host(
+    runner: &dyn CommandRunner,
+    probe: &dyn ProbeSource,
+    from_dir: Option<&Path>,
+    checksums: Option<&Path>,
+    root: Option<&Path>,
+    plan: bool,
+    no_start: bool,
+    json_out: bool,
+    now: DateTime<Utc>,
+) -> Result<CommandOutput, FwError> {
+    let resolved_from = match from_dir {
+        Some(p) => p.to_path_buf(),
+        None => std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .ok_or_else(|| {
+                FwError::invalid(
+                    "from_dir",
+                    "could not determine current executable directory; pass --from-dir <DIR>",
+                )
+            })?,
+    };
+    let auto_checksums = if checksums.is_none() {
+        let candidate = resolved_from.join("SHA256SUMS");
+        candidate.is_file().then_some(candidate)
+    } else {
+        None
+    };
+    let paths = match root {
+        Some(r) => InstallPaths::under_root(r),
+        None => InstallPaths::system_default(),
+    };
+    let is_staging = !paths.is_system_default();
+    let ctx = InstallContext {
+        runner,
+        probe,
+        now_utc: now,
+        is_linux: cfg!(target_os = "linux"),
+        is_root: current_euid_is_root(),
+    };
+    let opts = InstallOptions {
+        from_dir: resolved_from,
+        checksums_file: checksums.map(Path::to_path_buf).or(auto_checksums),
+        paths,
+        plan,
+        manage_system_accounts: !is_staging,
+        start_services: !no_start && !is_staging,
+    };
+    let report = execute_install(&ctx, &opts)?;
+    if json_out {
+        return Ok(CommandOutput::ok(render_json(&report)?));
+    }
+
+    let mut text = String::new();
+    text.push_str(if report.dry_run {
+        "FWGuard installation plan (dry-run — no changes made)\n"
+    } else {
+        "FWGuard installed successfully (observe mode — no firewall rules changed)\n"
+    });
+    text.push_str(&format!("  capability: {:?}\n", report.capability_state));
+    text.push_str(&format!(
+        "  checksums verified: {}\n",
+        report.checksums_verified
+    ));
+    text.push_str(&format!(
+        "  services started: {}\n",
+        report.services_started
+    ));
+    text.push_str(&format!(
+        "  web console enabled: {}\n",
+        report.web_service_enabled
+    ));
+    text.push_str("  binaries:\n");
+    for art in &report.artifacts {
+        text.push_str(&format!(
+            "    - {} -> {} ({} bytes, sha256 {}..)\n",
+            art.name,
+            art.destination_path,
+            art.size_bytes,
+            &art.sha256[..12]
+        ));
+    }
+    if !report.warnings.is_empty() {
+        text.push_str("  notes:\n");
+        for w in &report.warnings {
+            text.push_str(&format!("    - {w}\n"));
+        }
+    }
+    text.push_str("  next steps:\n");
+    for step in &report.next_steps {
+        text.push_str(&format!("    {step}\n"));
+    }
+    Ok(CommandOutput::ok(text))
+}
+
+/// `fwguard uninstall`: safely stop services and optionally remove `table inet fwguard_filter`.
+#[allow(clippy::too_many_arguments)]
+pub fn uninstall_host(
+    runner: &dyn CommandRunner,
+    probe: &dyn ProbeSource,
+    root: Option<&Path>,
+    plan: bool,
+    keep_policy: bool,
+    remove_managed_rules: bool,
+    purge_data: bool,
+    json_out: bool,
+    now: DateTime<Utc>,
+) -> Result<CommandOutput, FwError> {
+    let policy_action = if remove_managed_rules {
+        Some(UninstallPolicyAction::RemoveManagedRules)
+    } else if keep_policy {
+        Some(UninstallPolicyAction::KeepPolicy)
+    } else {
+        None
+    };
+    let paths = match root {
+        Some(r) => InstallPaths::under_root(r),
+        None => InstallPaths::system_default(),
+    };
+    let is_staging = !paths.is_system_default();
+    let ctx = InstallContext {
+        runner,
+        probe,
+        now_utc: now,
+        is_linux: cfg!(target_os = "linux"),
+        is_root: current_euid_is_root(),
+    };
+    let opts = UninstallOptions {
+        paths,
+        plan,
+        policy_action,
+        purge_data,
+        manage_services: !is_staging,
+        manage_system_accounts: !is_staging,
+    };
+    let report = execute_uninstall(&ctx, &opts)?;
+    if json_out {
+        return Ok(CommandOutput::ok(render_json(&report)?));
+    }
+
+    let mut text = String::new();
+    text.push_str(if report.dry_run {
+        "FWGuard uninstall plan (dry-run — no changes made)\n"
+    } else {
+        "FWGuard uninstalled\n"
+    });
+    text.push_str(&format!(
+        "  managed nft table present: {}\n",
+        report.managed_table_present
+    ));
+    text.push_str(&format!(
+        "  managed nft table removed: {}\n",
+        report.managed_table_removed
+    ));
+    text.push_str(&format!("  data purged: {}\n", report.data_purged));
+    for w in &report.warnings {
+        text.push_str(&format!("  warning: {w}\n"));
+    }
+    Ok(CommandOutput::ok(text))
+}
+
+fn current_euid_is_root() -> bool {
+    #[cfg(unix)]
+    {
+        std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|s| {
+                s.lines().find_map(|line| {
+                    let rest = line.strip_prefix("Uid:")?;
+                    let euid = rest.split_whitespace().nth(1)?;
+                    Some(euid == "0")
+                })
+            })
+            .unwrap_or(false)
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
 }
 
 /// Order helper used by tests that assert direction stability.
@@ -1084,7 +1284,8 @@ mod tests {
                 }
             }),
         ));
-        let out = status_with_daemon(&transport, &runner, &probe, false, now()).expect("live status");
+        let out =
+            status_with_daemon(&transport, &runner, &probe, false, now()).expect("live status");
         assert!(out.text.contains("connected to fwguardd"));
         assert!(out.text.contains("mode: enforcing"));
         assert!(out.text.contains("revision: 3"));
@@ -1250,5 +1451,47 @@ action = "block"
     #[test]
     fn direction_sort_key_is_stable() {
         assert!(direction_sort_key(Direction::Input) < direction_sort_key(Direction::Output));
+    }
+
+    #[test]
+    fn install_host_plan_succeeds_from_staged_binaries() {
+        let dir = std::env::temp_dir().join(format!("fwguard-cli-inst-{}", uuid::Uuid::new_v4()));
+        let src = dir.join("bins");
+        let root = dir.join("root");
+        std::fs::create_dir_all(&src).unwrap();
+        for name in ["fwguard", "fwguardd", "fwguard-recovery", "fwguard-web"] {
+            std::fs::write(src.join(name), format!("bin-{name}")).unwrap();
+        }
+        let runner = FakeCommandRunner::new();
+        runner.on(
+            "/usr/sbin/nft --version",
+            fw_platform::testing::FakeResponse::ok("nftables v1.0.9\n"),
+        );
+        runner.on(
+            "/usr/bin/uname -m",
+            fw_platform::testing::FakeResponse::ok("x86_64\n"),
+        );
+        runner.on(
+            "/usr/sbin/nft -j list ruleset",
+            fw_platform::testing::FakeResponse::ok(r#"{"nftables":[]}"#),
+        );
+        let probe = FixtureProbeSource::new(fixtures().join("hosts/ubuntu-24.04"));
+        let out = install_host(
+            &runner,
+            &probe,
+            Some(&src),
+            None,
+            Some(&root),
+            true,
+            false,
+            true,
+            now(),
+        )
+        .expect("install plan");
+        let val: serde_json::Value = serde_json::from_str(&out.text).expect("json");
+        assert_eq!(val["data"]["dry_run"], true);
+        assert_eq!(val["data"]["firewall_rules_modified"], false);
+        assert!(!root.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

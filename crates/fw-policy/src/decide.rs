@@ -488,9 +488,8 @@ reason = "feed"
 
     #[test]
     fn ignore_ip_entry_is_not_a_packet_verdict() {
-        let text = format!(
-            "{DOC}\n[[ip_entries]]\naddress = \"192.0.2.200\"\naction = \"ignore\"\n"
-        );
+        let text =
+            format!("{DOC}\n[[ip_entries]]\naddress = \"192.0.2.200\"\naction = \"ignore\"\n");
         let document = PolicyDocument::from_toml(&text).expect("valid");
         let explanation = document
             .explain(&query("192.0.2.200", 8080))

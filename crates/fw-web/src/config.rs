@@ -59,7 +59,10 @@ impl WebConfig {
     pub fn load_or_create(path: &Path) -> Result<(Self, bool), FwError> {
         if path.exists() {
             let meta = fs::symlink_metadata(path).map_err(|_| {
-                FwError::new(ErrorCode::StorageUnavailable, "could not inspect web config file")
+                FwError::new(
+                    ErrorCode::StorageUnavailable,
+                    "could not inspect web config file",
+                )
             })?;
             if meta.file_type().is_symlink() || !meta.is_file() {
                 return Err(FwError::new(
@@ -68,10 +71,16 @@ impl WebConfig {
                 ));
             }
             let bytes = fs::read(path).map_err(|_| {
-                FwError::new(ErrorCode::StorageUnavailable, "could not read web config file")
+                FwError::new(
+                    ErrorCode::StorageUnavailable,
+                    "could not read web config file",
+                )
             })?;
             let parsed: PersistedWebConfig = serde_json::from_slice(&bytes).map_err(|_| {
-                FwError::new(ErrorCode::VerificationFailed, "web config JSON is malformed")
+                FwError::new(
+                    ErrorCode::VerificationFailed,
+                    "web config JSON is malformed",
+                )
             })?;
             validate_login_slug(&parsed.login_slug)?;
             return Ok((
@@ -143,12 +152,14 @@ impl WebConfig {
         let payload = PersistedWebConfig {
             login_slug: self.login_slug(),
         };
-        let bytes = serde_json::to_vec_pretty(&payload).map_err(|_| {
-            FwError::new(ErrorCode::InternalError, "failed to encode web config")
-        })?;
+        let bytes = serde_json::to_vec_pretty(&payload)
+            .map_err(|_| FwError::new(ErrorCode::InternalError, "failed to encode web config"))?;
         let tmp = path.with_extension("json.tmp");
         fs::write(&tmp, bytes).map_err(|_| {
-            FwError::new(ErrorCode::StorageUnavailable, "could not write web config file")
+            FwError::new(
+                ErrorCode::StorageUnavailable,
+                "could not write web config file",
+            )
         })?;
         #[cfg(unix)]
         {

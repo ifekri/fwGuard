@@ -10,7 +10,9 @@ use fw_nft::compile::{compile_timed, TableState, TimedCompileInput};
 use fw_policy::presets::{build_preset, PresetContext, PresetId};
 
 fn t0() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0).single().unwrap()
+    Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0)
+        .single()
+        .unwrap()
 }
 
 fn fmt(ts: chrono::DateTime<Utc>) -> String {
@@ -81,7 +83,8 @@ fn simulates_real_4_minute_vps_attack_wave_and_compiles_timed_nft_sets() {
     let mut admin_exemptions = 0usize;
 
     for record in &batch.records {
-        if let Some((_, decision)) = detector.ingest_line(&record.line, &record.origin_source, now) {
+        if let Some((_, decision)) = detector.ingest_line(&record.line, &record.origin_source, now)
+        {
             match decision {
                 DetectorDecision::ProposedBan(p) => proposals.push(p),
                 DetectorDecision::Exempted {
@@ -93,7 +96,11 @@ fn simulates_real_4_minute_vps_attack_wave_and_compiles_timed_nft_sets() {
         }
     }
 
-    assert_eq!(proposals.len(), 2, "expected exactly 1 IPv4 + 1 IPv6 proposal");
+    assert_eq!(
+        proposals.len(),
+        2,
+        "expected exactly 1 IPv4 + 1 IPv6 proposal"
+    );
     assert_eq!(admin_exemptions, 6);
     assert_eq!(detector.metrics().duplicates_dropped, 5);
 

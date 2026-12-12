@@ -185,10 +185,8 @@ fn snapshot_is_stable_for_the_same_inputs() {
 
 #[test]
 fn nonstandard_ssh_session_without_netid_column_is_discovered() {
-    let probe = base_probe("ubuntu", "24.04", "Ubuntu 24.04.5 LTS").with_file(
-        "/etc/nftables.conf",
-        "#!/usr/sbin/nft -f\nflush ruleset\n",
-    );
+    let probe = base_probe("ubuntu", "24.04", "Ubuntu 24.04.5 LTS")
+        .with_file("/etc/nftables.conf", "#!/usr/sbin/nft -f\nflush ruleset\n");
     let runner = base_runner();
     runner.on(
         "/usr/bin/systemctl is-enabled nftables",

@@ -198,7 +198,10 @@ fn parse_user_from_ip_port(text: &str) -> Option<(&str, IpAddr, u16)> {
     let ip = parse_ip(ip_token).ok()?;
 
     let user_part = before_port[..from_pos].trim();
-    let account = user_part.strip_prefix("invalid user ").unwrap_or(user_part).trim();
+    let account = user_part
+        .strip_prefix("invalid user ")
+        .unwrap_or(user_part)
+        .trim();
     Some((account, ip, port))
 }
 
@@ -274,7 +277,9 @@ mod tests {
     use chrono::TimeZone;
 
     fn now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0).single().unwrap()
+        Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0)
+            .single()
+            .unwrap()
     }
 
     #[test]

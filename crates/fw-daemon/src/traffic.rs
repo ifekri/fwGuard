@@ -267,7 +267,9 @@ mod tests {
 
     #[test]
     fn ignores_non_firewall_kernel_lines() {
-        assert!(parse_kernel_fw_line("2026-12-11T16:13:44+00:00 srv kernel: eth0: link up").is_none());
+        assert!(
+            parse_kernel_fw_line("2026-12-11T16:13:44+00:00 srv kernel: eth0: link up").is_none()
+        );
     }
 
     #[test]
@@ -288,7 +290,11 @@ mod tests {
                         stderr: String::new(),
                     })
                 } else {
-                    Ok(CommandOutput { status: Some(0), stdout: String::new(), stderr: String::new() })
+                    Ok(CommandOutput {
+                        status: Some(0),
+                        stdout: String::new(),
+                        stderr: String::new(),
+                    })
                 }
             }
         }

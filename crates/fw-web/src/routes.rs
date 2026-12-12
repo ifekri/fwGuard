@@ -89,14 +89,20 @@ pub fn build_router(state: Arc<WebState>) -> Router {
         .route("/doctor", get(doctor_get))
         .route("/settings", get(settings_get))
         .route("/settings/login-path", post(settings_login_path_post))
-        .route("/settings/login-path/rotate", post(settings_login_path_rotate_post))
+        .route(
+            "/settings/login-path/rotate",
+            post(settings_login_path_rotate_post),
+        )
         .route("/settings/password", post(settings_password_post))
         .route("/:slug", get(login_slug_get).post(login_slug_post))
         .with_state(state)
 }
 
 fn stealth_not_found(tls_enabled: bool) -> Response {
-    with_security_headers((StatusCode::NOT_FOUND, "404 Not Found").into_response(), tls_enabled)
+    with_security_headers(
+        (StatusCode::NOT_FOUND, "404 Not Found").into_response(),
+        tls_enabled,
+    )
 }
 
 fn with_security_headers_csp(mut resp: Response, tls_enabled: bool, csp: &'static str) -> Response {
@@ -176,10 +182,7 @@ fn validate_post_security(headers: &HeaderMap, session: &Session, submitted_csrf
     if !AuthStore::verify_csrf(session, submitted_csrf) {
         return false;
     }
-    if let Some(fetch_site) = headers
-        .get("sec-fetch-site")
-        .and_then(|v| v.to_str().ok())
-    {
+    if let Some(fetch_site) = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()) {
         if !matches!(fetch_site, "same-origin" | "none") {
             return false;
         }
@@ -239,7 +242,10 @@ async fn serve_css(State(state): State<Arc<WebState>>) -> Response {
 
 async fn serve_live_logs_js(State(state): State<Arc<WebState>>) -> Response {
     let mut resp = (
-        [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
+        [(
+            header::CONTENT_TYPE,
+            "application/javascript; charset=utf-8",
+        )],
         LIVE_LOGS_JS,
     )
         .into_response();
@@ -288,7 +294,12 @@ async fn login_slug_get(
     if q.lang.is_some() {
         resp.headers_mut().append(
             header::SET_COOKIE,
-            make_cookie(LANG_COOKIE_NAME, locale.bcp47(), 31_536_000, state.tls_enabled),
+            make_cookie(
+                LANG_COOKIE_NAME,
+                locale.bcp47(),
+                31_536_000,
+                state.tls_enabled,
+            ),
         );
     }
     if q.theme.is_some() {
@@ -328,7 +339,8 @@ async fn login_slug_post(
         .login(&source_key, &form.username, &form.password, Utc::now())
     {
         Ok(session) => {
-            let mut resp = with_security_headers(Redirect::to("/").into_response(), state.tls_enabled);
+            let mut resp =
+                with_security_headers(Redirect::to("/").into_response(), state.tls_enabled);
             resp.headers_mut().append(
                 header::SET_COOKIE,
                 make_cookie(SESSION_COOKIE_NAME, &session.id, 43_200, state.tls_enabled),
@@ -365,7 +377,8 @@ async fn logout_post(
         }
         state.auth.logout(&session.id);
         let target = format!("/{}", state.config.login_slug());
-        let mut resp = with_security_headers(Redirect::to(&target).into_response(), state.tls_enabled);
+        let mut resp =
+            with_security_headers(Redirect::to(&target).into_response(), state.tls_enabled);
         resp.headers_mut().append(
             header::SET_COOKIE,
             make_cookie(SESSION_COOKIE_NAME, "", 0, state.tls_enabled),
@@ -396,7 +409,11 @@ async fn pref_theme_post(
             state.tls_enabled,
         );
     }
-    let val = if form.theme == "dark" { "dark" } else { "light" };
+    let val = if form.theme == "dark" {
+        "dark"
+    } else {
+        "light"
+    };
     let target = safe_return_path(form.return_to.as_deref(), "/");
     let mut resp = with_security_headers(Redirect::to(&target).into_response(), state.tls_enabled);
     resp.headers_mut().append(
@@ -585,24 +602,27 @@ async fn profiles_get(
     );
     let ok_msg = q.ok.as_deref().and_then(|k| state.i18n.t_known(loc, k));
     let err_msg = q.err.as_deref().and_then(|k| state.i18n.t_known(loc, k));
-    html_response(render_shell(
-        &PageContext {
-            i18n: &state.i18n,
-            locale: loc,
-            dark,
-            tls_enabled: state.tls_enabled,
-            active_path: "/profiles",
-            page_title_key: "profiles-title",
-            auto_refresh_secs: None,
-            extra_script_href: None,
-            csrf_token: &session.csrf_token,
-            username: &session.username,
-            status_data: &status,
-            flash_ok: ok_msg.as_deref(),
-            flash_err: err_msg.as_deref(),
-        },
-        &body,
-    ), state.tls_enabled)
+    html_response(
+        render_shell(
+            &PageContext {
+                i18n: &state.i18n,
+                locale: loc,
+                dark,
+                tls_enabled: state.tls_enabled,
+                active_path: "/profiles",
+                page_title_key: "profiles-title",
+                auto_refresh_secs: None,
+                extra_script_href: None,
+                csrf_token: &session.csrf_token,
+                username: &session.username,
+                status_data: &status,
+                flash_ok: ok_msg.as_deref(),
+                flash_err: err_msg.as_deref(),
+            },
+            &body,
+        ),
+        state.tls_enabled,
+    )
 }
 
 #[derive(Deserialize)]
@@ -631,8 +651,18 @@ async fn profiles_apply_post(
         form.expected_revision,
         json!({"preset": form.preset, "confirm_window_secs": 90}),
     ) {
-        Ok(_) => redirect_with_flash("/profiles", Some("msg-profile-applied"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/profiles", None, Some(error_code_key(err.code())), state.tls_enabled),
+        Ok(_) => redirect_with_flash(
+            "/profiles",
+            Some("msg-profile-applied"),
+            None,
+            state.tls_enabled,
+        ),
+        Err(err) => redirect_with_flash(
+            "/profiles",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 
@@ -653,27 +683,37 @@ async fn rules_get(
         .call(Method::RulesSearch, None, json!({}))
         .unwrap_or_else(|_| json!({}));
     let rules = rules_resp["rules"].as_array().cloned().unwrap_or_default();
-    let body = pages::render_rules(&state.i18n, loc, &session.csrf_token, revision, &rules, None);
+    let body = pages::render_rules(
+        &state.i18n,
+        loc,
+        &session.csrf_token,
+        revision,
+        &rules,
+        None,
+    );
     let ok_msg = q.ok.as_deref().and_then(|k| state.i18n.t_known(loc, k));
     let err_msg = q.err.as_deref().and_then(|k| state.i18n.t_known(loc, k));
-    html_response(render_shell(
-        &PageContext {
-            i18n: &state.i18n,
-            locale: loc,
-            dark,
-            tls_enabled: state.tls_enabled,
-            active_path: "/rules",
-            page_title_key: "rules-title",
-            auto_refresh_secs: None,
-            extra_script_href: None,
-            csrf_token: &session.csrf_token,
-            username: &session.username,
-            status_data: &status,
-            flash_ok: ok_msg.as_deref(),
-            flash_err: err_msg.as_deref(),
-        },
-        &body,
-    ), state.tls_enabled)
+    html_response(
+        render_shell(
+            &PageContext {
+                i18n: &state.i18n,
+                locale: loc,
+                dark,
+                tls_enabled: state.tls_enabled,
+                active_path: "/rules",
+                page_title_key: "rules-title",
+                auto_refresh_secs: None,
+                extra_script_href: None,
+                csrf_token: &session.csrf_token,
+                username: &session.username,
+                status_data: &status,
+                flash_ok: ok_msg.as_deref(),
+                flash_err: err_msg.as_deref(),
+            },
+            &body,
+        ),
+        state.tls_enabled,
+    )
 }
 
 #[derive(Deserialize)]
@@ -702,10 +742,21 @@ async fn rules_add_post(
         );
     }
     let Ok(policy_resp) = state.backend.call(Method::PolicyGet, None, json!({})) else {
-        return redirect_with_flash("/rules", None, Some("err-storage-unavailable"), state.tls_enabled);
+        return redirect_with_flash(
+            "/rules",
+            None,
+            Some("err-storage-unavailable"),
+            state.tls_enabled,
+        );
     };
-    let Ok(mut doc) = serde_json::from_value::<PolicyDocument>(policy_resp["policy"].clone()) else {
-        return redirect_with_flash("/rules", None, Some("err-internal-error"), state.tls_enabled);
+    let Ok(mut doc) = serde_json::from_value::<PolicyDocument>(policy_resp["policy"].clone())
+    else {
+        return redirect_with_flash(
+            "/rules",
+            None,
+            Some("err-internal-error"),
+            state.tls_enabled,
+        );
     };
 
     let protocol = match form.protocol.as_str() {
@@ -713,25 +764,58 @@ async fn rules_add_post(
         "udp" => Protocol::Udp,
         "icmp" => Protocol::Icmp,
         "icmpv6" => Protocol::Icmpv6,
-        _ => return redirect_with_flash("/rules", None, Some("err-invalid-argument"), state.tls_enabled),
+        _ => {
+            return redirect_with_flash(
+                "/rules",
+                None,
+                Some("err-invalid-argument"),
+                state.tls_enabled,
+            )
+        }
     };
     let family = match protocol {
         Protocol::Icmp => AddressSelection::V4,
         Protocol::Icmpv6 => AddressSelection::V6,
         _ => AddressSelection::Both,
     };
-    let dst_ports = match form.dst_ports.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    let dst_ports = match form
+        .dst_ports
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         Some(list) if protocol.supports_ports() => match PortSet::parse_list(list) {
             Ok(set) => set,
-            Err(_) => return redirect_with_flash("/rules", None, Some("err-invalid-argument"), state.tls_enabled),
+            Err(_) => {
+                return redirect_with_flash(
+                    "/rules",
+                    None,
+                    Some("err-invalid-argument"),
+                    state.tls_enabled,
+                )
+            }
         },
-        Some(_) => return redirect_with_flash("/rules", None, Some("err-invalid-argument"), state.tls_enabled),
+        Some(_) => {
+            return redirect_with_flash(
+                "/rules",
+                None,
+                Some("err-invalid-argument"),
+                state.tls_enabled,
+            )
+        }
         None => PortSet::default(),
     };
     let src = match form.src.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         Some(text) => match parse_address_value(text) {
             Ok(nets) => nets,
-            Err(_) => return redirect_with_flash("/rules", None, Some("err-invalid-argument"), state.tls_enabled),
+            Err(_) => {
+                return redirect_with_flash(
+                    "/rules",
+                    None,
+                    Some("err-invalid-argument"),
+                    state.tls_enabled,
+                )
+            }
         },
         None => Vec::new(),
     };
@@ -740,7 +824,14 @@ async fn rules_add_post(
         "deny" => Action::Drop,
         "reject" => Action::Reject,
         "log_then_drop" => Action::LogThenDrop,
-        _ => return redirect_with_flash("/rules", None, Some("err-invalid-argument"), state.tls_enabled),
+        _ => {
+            return redirect_with_flash(
+                "/rules",
+                None,
+                Some("err-invalid-argument"),
+                state.tls_enabled,
+            )
+        }
     };
     let priority = if action.is_deny() {
         PriorityTier::AdminDeny
@@ -771,7 +862,12 @@ async fn rules_add_post(
         json!({"policy": doc, "confirm_window_secs": 90}),
     ) {
         Ok(_) => redirect_with_flash("/rules", Some("msg-rule-saved"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/rules", None, Some(error_code_key(err.code())), state.tls_enabled),
+        Err(err) => redirect_with_flash(
+            "/rules",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 
@@ -797,13 +893,29 @@ async fn rules_delete_post(
         );
     }
     let Ok(target_id) = form.rule_id.parse::<RuleId>() else {
-        return redirect_with_flash("/rules", None, Some("err-invalid-argument"), state.tls_enabled);
+        return redirect_with_flash(
+            "/rules",
+            None,
+            Some("err-invalid-argument"),
+            state.tls_enabled,
+        );
     };
     let Ok(policy_resp) = state.backend.call(Method::PolicyGet, None, json!({})) else {
-        return redirect_with_flash("/rules", None, Some("err-storage-unavailable"), state.tls_enabled);
+        return redirect_with_flash(
+            "/rules",
+            None,
+            Some("err-storage-unavailable"),
+            state.tls_enabled,
+        );
     };
-    let Ok(mut doc) = serde_json::from_value::<PolicyDocument>(policy_resp["policy"].clone()) else {
-        return redirect_with_flash("/rules", None, Some("err-internal-error"), state.tls_enabled);
+    let Ok(mut doc) = serde_json::from_value::<PolicyDocument>(policy_resp["policy"].clone())
+    else {
+        return redirect_with_flash(
+            "/rules",
+            None,
+            Some("err-internal-error"),
+            state.tls_enabled,
+        );
     };
     doc.rules.retain(|r| r.id != target_id);
     match state.backend.call(
@@ -812,7 +924,12 @@ async fn rules_delete_post(
         json!({"policy": doc, "confirm_window_secs": 90}),
     ) {
         Ok(_) => redirect_with_flash("/rules", Some("msg-rule-saved"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/rules", None, Some(error_code_key(err.code())), state.tls_enabled),
+        Err(err) => redirect_with_flash(
+            "/rules",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 
@@ -873,24 +990,27 @@ async fn rules_explain_post(
         &rules,
         result_val.as_ref(),
     );
-    html_response(render_shell(
-        &PageContext {
-            i18n: &state.i18n,
-            locale: loc,
-            dark,
-            tls_enabled: state.tls_enabled,
-            active_path: "/rules",
-            page_title_key: "rules-title",
-            auto_refresh_secs: None,
-            extra_script_href: None,
-            csrf_token: &session.csrf_token,
-            username: &session.username,
-            status_data: &status,
-            flash_ok: None,
-            flash_err: err_msg.as_deref(),
-        },
-        &body,
-    ), state.tls_enabled)
+    html_response(
+        render_shell(
+            &PageContext {
+                i18n: &state.i18n,
+                locale: loc,
+                dark,
+                tls_enabled: state.tls_enabled,
+                active_path: "/rules",
+                page_title_key: "rules-title",
+                auto_refresh_secs: None,
+                extra_script_href: None,
+                csrf_token: &session.csrf_token,
+                username: &session.username,
+                status_data: &status,
+                flash_ok: None,
+                flash_err: err_msg.as_deref(),
+            },
+            &body,
+        ),
+        state.tls_enabled,
+    )
 }
 
 #[derive(Deserialize, Default)]
@@ -931,24 +1051,27 @@ async fn ips_get(
     );
     let ok_msg = q.ok.as_deref().and_then(|k| state.i18n.t_known(loc, k));
     let err_msg = q.err.as_deref().and_then(|k| state.i18n.t_known(loc, k));
-    html_response(render_shell(
-        &PageContext {
-            i18n: &state.i18n,
-            locale: loc,
-            dark,
-            tls_enabled: state.tls_enabled,
-            active_path: "/ips",
-            page_title_key: "ips-title",
-            auto_refresh_secs: None,
-            extra_script_href: None,
-            csrf_token: &session.csrf_token,
-            username: &session.username,
-            status_data: &status,
-            flash_ok: ok_msg.as_deref(),
-            flash_err: err_msg.as_deref(),
-        },
-        &body,
-    ), state.tls_enabled)
+    html_response(
+        render_shell(
+            &PageContext {
+                i18n: &state.i18n,
+                locale: loc,
+                dark,
+                tls_enabled: state.tls_enabled,
+                active_path: "/ips",
+                page_title_key: "ips-title",
+                auto_refresh_secs: None,
+                extra_script_href: None,
+                csrf_token: &session.csrf_token,
+                username: &session.username,
+                status_data: &status,
+                flash_ok: ok_msg.as_deref(),
+                flash_err: err_msg.as_deref(),
+            },
+            &body,
+        ),
+        state.tls_enabled,
+    )
 }
 
 #[derive(Deserialize)]
@@ -991,7 +1114,12 @@ async fn ips_add_post(
         }),
     ) {
         Ok(_) => redirect_with_flash("/ips", Some("msg-ip-saved"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/ips", None, Some(error_code_key(err.code())), state.tls_enabled),
+        Err(err) => redirect_with_flash(
+            "/ips",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 
@@ -1022,7 +1150,12 @@ async fn ips_unblock_post(
         json!({"op": "unblock", "address": form.address}),
     ) {
         Ok(_) => redirect_with_flash("/ips", Some("msg-ip-saved"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/ips", None, Some(error_code_key(err.code())), state.tls_enabled),
+        Err(err) => redirect_with_flash(
+            "/ips",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 
@@ -1129,7 +1262,13 @@ impl<T> Stream for ChannelStream<T> {
 fn snapshot_fingerprint(snap: &pages::LogsSnapshot) -> String {
     let raw = format!(
         "{}:{}:{}:{}:{}:{}:{}",
-        snap.total, snap.blocked, snap.active, snap.countries, snap.page, snap.per_page, snap.table_html
+        snap.total,
+        snap.blocked,
+        snap.active,
+        snap.countries,
+        snap.page,
+        snap.per_page,
+        snap.table_html
     );
     fw_core::hash::sha256_hex(raw.as_bytes())
 }
@@ -1278,24 +1417,27 @@ async fn defense_get(
     let body = pages::render_defense(&state.i18n, loc, &session.csrf_token, &det, &events);
     let ok_msg = q.ok.as_deref().and_then(|k| state.i18n.t_known(loc, k));
     let err_msg = q.err.as_deref().and_then(|k| state.i18n.t_known(loc, k));
-    html_response(render_shell(
-        &PageContext {
-            i18n: &state.i18n,
-            locale: loc,
-            dark,
-            tls_enabled: state.tls_enabled,
-            active_path: "/defense",
-            page_title_key: "defense-title",
-            auto_refresh_secs: None,
-            extra_script_href: None,
-            csrf_token: &session.csrf_token,
-            username: &session.username,
-            status_data: &status,
-            flash_ok: ok_msg.as_deref(),
-            flash_err: err_msg.as_deref(),
-        },
-        &body,
-    ), state.tls_enabled)
+    html_response(
+        render_shell(
+            &PageContext {
+                i18n: &state.i18n,
+                locale: loc,
+                dark,
+                tls_enabled: state.tls_enabled,
+                active_path: "/defense",
+                page_title_key: "defense-title",
+                auto_refresh_secs: None,
+                extra_script_href: None,
+                csrf_token: &session.csrf_token,
+                username: &session.username,
+                status_data: &status,
+                flash_ok: ok_msg.as_deref(),
+                flash_err: err_msg.as_deref(),
+            },
+            &body,
+        ),
+        state.tls_enabled,
+    )
 }
 
 #[derive(Deserialize)]
@@ -1322,11 +1464,28 @@ async fn defense_sensitivity_post(
         "relaxed" => SensitivityProfile::Relaxed,
         "balanced" => SensitivityProfile::Balanced,
         "strict" => SensitivityProfile::Strict,
-        _ => return redirect_with_flash("/defense", None, Some("err-invalid-argument"), state.tls_enabled),
+        _ => {
+            return redirect_with_flash(
+                "/defense",
+                None,
+                Some("err-invalid-argument"),
+                state.tls_enabled,
+            )
+        }
     };
     match state.backend.set_sensitivity(profile) {
-        Ok(()) => redirect_with_flash("/defense", Some("msg-sensitivity-saved"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/defense", None, Some(error_code_key(err.code())), state.tls_enabled),
+        Ok(()) => redirect_with_flash(
+            "/defense",
+            Some("msg-sensitivity-saved"),
+            None,
+            state.tls_enabled,
+        ),
+        Err(err) => redirect_with_flash(
+            "/defense",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 
@@ -1342,24 +1501,27 @@ async fn network_get(State(state): State<Arc<WebState>>, headers: HeaderMap) -> 
         .call(Method::SystemListeners, None, json!({}))
         .unwrap_or_else(|_| json!({}));
     let body = pages::render_network(&state.i18n, loc, &net);
-    html_response(render_shell(
-        &PageContext {
-            i18n: &state.i18n,
-            locale: loc,
-            dark,
-            tls_enabled: state.tls_enabled,
-            active_path: "/network",
-            page_title_key: "network-title",
-            auto_refresh_secs: None,
-            extra_script_href: None,
-            csrf_token: &session.csrf_token,
-            username: &session.username,
-            status_data: &status,
-            flash_ok: None,
-            flash_err: None,
-        },
-        &body,
-    ), state.tls_enabled)
+    html_response(
+        render_shell(
+            &PageContext {
+                i18n: &state.i18n,
+                locale: loc,
+                dark,
+                tls_enabled: state.tls_enabled,
+                active_path: "/network",
+                page_title_key: "network-title",
+                auto_refresh_secs: None,
+                extra_script_href: None,
+                csrf_token: &session.csrf_token,
+                username: &session.username,
+                status_data: &status,
+                flash_ok: None,
+                flash_err: None,
+            },
+            &body,
+        ),
+        state.tls_enabled,
+    )
 }
 
 async fn recovery_get(
@@ -1381,24 +1543,27 @@ async fn recovery_get(
     let body = pages::render_recovery(&state.i18n, loc, &status, &audit);
     let ok_msg = q.ok.as_deref().and_then(|k| state.i18n.t_known(loc, k));
     let err_msg = q.err.as_deref().and_then(|k| state.i18n.t_known(loc, k));
-    html_response(render_shell(
-        &PageContext {
-            i18n: &state.i18n,
-            locale: loc,
-            dark,
-            tls_enabled: state.tls_enabled,
-            active_path: "/recovery",
-            page_title_key: "recovery-title",
-            auto_refresh_secs: None,
-            extra_script_href: None,
-            csrf_token: &session.csrf_token,
-            username: &session.username,
-            status_data: &status,
-            flash_ok: ok_msg.as_deref(),
-            flash_err: err_msg.as_deref(),
-        },
-        &body,
-    ), state.tls_enabled)
+    html_response(
+        render_shell(
+            &PageContext {
+                i18n: &state.i18n,
+                locale: loc,
+                dark,
+                tls_enabled: state.tls_enabled,
+                active_path: "/recovery",
+                page_title_key: "recovery-title",
+                auto_refresh_secs: None,
+                extra_script_href: None,
+                csrf_token: &session.csrf_token,
+                username: &session.username,
+                status_data: &status,
+                flash_ok: ok_msg.as_deref(),
+                flash_err: err_msg.as_deref(),
+            },
+            &body,
+        ),
+        state.tls_enabled,
+    )
 }
 
 #[derive(Deserialize)]
@@ -1431,7 +1596,12 @@ async fn recovery_confirm_post(
         }),
     ) {
         Ok(_) => redirect_with_flash("/recovery", Some("msg-confirmed"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/recovery", None, Some(error_code_key(err.code())), state.tls_enabled),
+        Err(err) => redirect_with_flash(
+            "/recovery",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 
@@ -1450,8 +1620,18 @@ async fn recovery_rollback_post(
         );
     }
     match state.backend.call(Method::PolicyRollback, None, json!({})) {
-        Ok(_) => redirect_with_flash("/recovery", Some("msg-rolled-back"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/recovery", None, Some(error_code_key(err.code())), state.tls_enabled),
+        Ok(_) => redirect_with_flash(
+            "/recovery",
+            Some("msg-rolled-back"),
+            None,
+            state.tls_enabled,
+        ),
+        Err(err) => redirect_with_flash(
+            "/recovery",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 
@@ -1467,24 +1647,27 @@ async fn doctor_get(State(state): State<Arc<WebState>>, headers: HeaderMap) -> R
         .call(Method::SystemDoctor, None, json!({}))
         .unwrap_or_else(|_| json!({}));
     let body = pages::render_doctor(&state.i18n, loc, &report);
-    html_response(render_shell(
-        &PageContext {
-            i18n: &state.i18n,
-            locale: loc,
-            dark,
-            tls_enabled: state.tls_enabled,
-            active_path: "/doctor",
-            page_title_key: "doctor-title",
-            auto_refresh_secs: None,
-            extra_script_href: None,
-            csrf_token: &session.csrf_token,
-            username: &session.username,
-            status_data: &status,
-            flash_ok: None,
-            flash_err: None,
-        },
-        &body,
-    ), state.tls_enabled)
+    html_response(
+        render_shell(
+            &PageContext {
+                i18n: &state.i18n,
+                locale: loc,
+                dark,
+                tls_enabled: state.tls_enabled,
+                active_path: "/doctor",
+                page_title_key: "doctor-title",
+                auto_refresh_secs: None,
+                extra_script_href: None,
+                csrf_token: &session.csrf_token,
+                username: &session.username,
+                status_data: &status,
+                flash_ok: None,
+                flash_err: None,
+            },
+            &body,
+        ),
+        state.tls_enabled,
+    )
 }
 
 async fn settings_get(
@@ -1550,8 +1733,18 @@ async fn settings_login_path_post(
         );
     }
     match state.config.set_login_slug(&form.login_slug) {
-        Ok(_) => redirect_with_flash("/settings", Some("msg-login-path-saved"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/settings", None, Some(error_code_key(err.code())), state.tls_enabled),
+        Ok(_) => redirect_with_flash(
+            "/settings",
+            Some("msg-login-path-saved"),
+            None,
+            state.tls_enabled,
+        ),
+        Err(err) => redirect_with_flash(
+            "/settings",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 
@@ -1570,8 +1763,18 @@ async fn settings_login_path_rotate_post(
         );
     }
     match state.config.rotate_login_slug() {
-        Ok(_) => redirect_with_flash("/settings", Some("msg-login-path-saved"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/settings", None, Some(error_code_key(err.code())), state.tls_enabled),
+        Ok(_) => redirect_with_flash(
+            "/settings",
+            Some("msg-login-path-saved"),
+            None,
+            state.tls_enabled,
+        ),
+        Err(err) => redirect_with_flash(
+            "/settings",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 
@@ -1596,12 +1799,23 @@ async fn settings_password_post(
             state.tls_enabled,
         );
     }
-    match state
-        .auth
-        .change_password(&session.username, &form.current_password, &form.new_password)
-    {
-        Ok(()) => redirect_with_flash("/settings", Some("msg-password-saved"), None, state.tls_enabled),
-        Err(err) => redirect_with_flash("/settings", None, Some(error_code_key(err.code())), state.tls_enabled),
+    match state.auth.change_password(
+        &session.username,
+        &form.current_password,
+        &form.new_password,
+    ) {
+        Ok(()) => redirect_with_flash(
+            "/settings",
+            Some("msg-password-saved"),
+            None,
+            state.tls_enabled,
+        ),
+        Err(err) => redirect_with_flash(
+            "/settings",
+            None,
+            Some(error_code_key(err.code())),
+            state.tls_enabled,
+        ),
     }
 }
 

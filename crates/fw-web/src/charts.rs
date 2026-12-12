@@ -107,7 +107,8 @@ fn is_hostile_event(ev: &Value) -> bool {
     true
 }
 
-/// 2) 24-hour hourly attack telemetry bar chart (pure SVG).
+/// Chart 2: 24-hour hourly attack telemetry bar chart (pure SVG).
+///
 /// Counts hostile SSH intrusion events and blocked kernel firewall traffic
 /// (never counting successful admin logins).
 /// Returns `(svg_html, total_24h_events, peak_hour_count)`.
@@ -311,7 +312,9 @@ pub fn render_surface_breakdown_chart(
         if *val == 0 {
             continue;
         }
-        let w = ((*val as f64) / total * total_w).max(6.0).min(total_w - x_cursor);
+        let w = ((*val as f64) / total * total_w)
+            .max(6.0)
+            .min(total_w - x_cursor);
         segs.push_str(&format!(
             r#"<rect class="{cls}" x="{x_cursor:.1}" y="0" width="{w:.1}" height="12"/>"#
         ));

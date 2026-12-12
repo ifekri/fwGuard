@@ -21,7 +21,9 @@ use fw_ipc::auth::{authorize, AuthPolicy, PeerCredentials};
 use fw_ipc::envelope::{RequestEnvelope, ResponseEnvelope};
 use fw_ipc::idempotency::{payload_hash, IdempotencyCache, IdempotencyDecision};
 use fw_ipc::method::Method;
-use fw_nft::compile::{compile_checked, compile_timed, CompileInput, TableState, TimedCompileInput};
+use fw_nft::compile::{
+    compile_checked, compile_timed, CompileInput, TableState, TimedCompileInput,
+};
 use fw_platform::capability::SupportState;
 use fw_platform::discovery::{discover, DiscoveryContext, HostReport};
 use fw_platform::probe::ProbeSource;
@@ -29,9 +31,7 @@ use fw_platform::runner::CommandRunner;
 use fw_policy::decide::PacketQuery;
 use fw_policy::model::{DefaultInput, EntryScope, IpEntry, PolicyDocument, POLICY_SCHEMA_VERSION};
 use fw_policy::presets::{build_preset, PresetContext, PresetId};
-use fw_recovery::{
-    ApplyRequest, RecoveryEngine, TimerController, DEFAULT_CONFIRM_WINDOW_SECS,
-};
+use fw_recovery::{ApplyRequest, RecoveryEngine, TimerController, DEFAULT_CONFIRM_WINDOW_SECS};
 use fw_store::{AuditEvent, Outcome, RevisionRecord, Store, StoredBan, StoredSecurityEvent};
 use serde_json::{json, Value};
 use uuid::Uuid;
@@ -184,9 +184,7 @@ impl DaemonState {
             }
         };
 
-        let actor = credentials
-            .map(actor_from_creds)
-            .unwrap_or_else(ActorId::default);
+        let actor = credentials.map(actor_from_creds).unwrap_or_default();
 
         // Enforce idempotency cache on write methods.
         let write_hash = if method.is_write() {
@@ -219,24 +217,34 @@ impl DaemonState {
             Method::PolicyGet => self.handle_policy_get(),
             Method::PolicyDiff => self.handle_policy_diff(&req.params),
             Method::PolicyValidate => self.handle_policy_validate(&req.params),
-            Method::PolicyApply => {
-                self.handle_policy_apply(ctx, &actor, req.request_id, req.expected_revision, &req.params)
-            }
+            Method::PolicyApply => self.handle_policy_apply(
+                ctx,
+                &actor,
+                req.request_id,
+                req.expected_revision,
+                &req.params,
+            ),
             Method::PolicyConfirm => {
                 self.handle_policy_confirm(ctx, &actor, req.request_id, &req.params)
             }
-            Method::PolicyRollback => {
-                self.handle_policy_rollback(ctx, &actor, req.request_id)
-            }
-            Method::ProfileApply => {
-                self.handle_profile_apply(ctx, &actor, req.request_id, req.expected_revision, &req.params)
-            }
+            Method::PolicyRollback => self.handle_policy_rollback(ctx, &actor, req.request_id),
+            Method::ProfileApply => self.handle_profile_apply(
+                ctx,
+                &actor,
+                req.request_id,
+                req.expected_revision,
+                &req.params,
+            ),
             Method::RulesSearch => self.handle_rules_search(&req.params),
             Method::RulesExplain => self.handle_rules_explain(ctx, &req.params),
             Method::IpList => self.handle_ip_list(),
-            Method::IpMutate => {
-                self.handle_ip_mutate(ctx, &actor, req.request_id, req.expected_revision, &req.params)
-            }
+            Method::IpMutate => self.handle_ip_mutate(
+                ctx,
+                &actor,
+                req.request_id,
+                req.expected_revision,
+                &req.params,
+            ),
             Method::DetectorsStatus => self.handle_detectors_status(),
             Method::EventsQuery => self.handle_events_query(&req.params),
             Method::TrafficLogs => self.handle_traffic_logs(ctx, &req.params),
@@ -402,9 +410,8 @@ impl DaemonState {
 
     fn handle_system_doctor(&self, ctx: &DaemonContext<'_>) -> Result<Value, FwError> {
         let host = discover_now(ctx)?;
-        Ok(serde_json::to_value(&host).map_err(|_| {
-            FwError::new(ErrorCode::InternalError, "failed to serialize host report")
-        })?)
+        serde_json::to_value(&host)
+            .map_err(|_| FwError::new(ErrorCode::InternalError, "failed to serialize host report"))
     }
 
     fn handle_system_listeners(&self, ctx: &DaemonContext<'_>) -> Result<Value, FwError> {
@@ -562,12 +569,12 @@ impl DaemonState {
 
         let now = ctx.clock.now_utc();
         let now_str = rfc3339(now);
-        let table_state = if host.firewall.managed_table_present || self.previous_accepted_nft.is_some()
-        {
-            TableState::Present
-        } else {
-            TableState::Absent
-        };
+        let table_state =
+            if host.firewall.managed_table_present || self.previous_accepted_nft.is_some() {
+                TableState::Present
+            } else {
+                TableState::Absent
+            };
         let compiled = compile_timed(TimedCompileInput {
             policy: &candidate,
             table_state,
@@ -714,7 +721,9 @@ impl DaemonState {
             .recovery_engine(ctx)
             .rollback_now("operator_requested_rollback")?;
         if let Some(pending) = self.pending_revision.take() {
-            let _ = self.store.transition(pending, RevisionStatus::Restored, None);
+            let _ = self
+                .store
+                .transition(pending, RevisionStatus::Restored, None);
         }
         self.pending_policy = None;
         self.pending_nft = None;
@@ -740,7 +749,10 @@ impl DaemonState {
     }
 
     fn handle_rules_search(&self, params: &Value) -> Result<Value, FwError> {
-        let port_filter = params.get("port").and_then(Value::as_u64).and_then(|p| u16::try_from(p).ok());
+        let port_filter = params
+            .get("port")
+            .and_then(Value::as_u64)
+            .and_then(|p| u16::try_from(p).ok());
         let rules: Vec<_> = self
             .current_policy
             .decision_order()
@@ -902,7 +914,10 @@ impl DaemonState {
                 let expires_at_utc = ttl_secs.map(|s| {
                     rfc3339(ctx.clock.now_utc() + Duration::seconds(s.min(30 * 86_400) as i64))
                 });
-                let reason = params.get("reason").and_then(Value::as_str).unwrap_or("manual");
+                let reason = params
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .unwrap_or("manual");
                 let entry_id = EntryId::new();
                 next_policy.ip_entries.push(IpEntry {
                     id: entry_id,
@@ -918,7 +933,9 @@ impl DaemonState {
             }
             "remove" | "unblock" => {
                 next_policy.ip_entries.retain(|e| e.network != network);
-                let _ = self.store.revoke_bans_for_ip(&network.network().to_string());
+                let _ = self
+                    .store
+                    .revoke_bans_for_ip(&network.network().to_string());
             }
             _ => return Err(FwError::invalid("op", "expected add, remove or unblock")),
         }
@@ -993,10 +1010,7 @@ impl DaemonState {
     }
 
     fn handle_events_query(&self, params: &Value) -> Result<Value, FwError> {
-        let limit = params
-            .get("limit")
-            .and_then(Value::as_u64)
-            .unwrap_or(50) as usize;
+        let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(50) as usize;
         let events = self.store.recent_security_events(limit)?;
         let active_bans = self.store.list_active_bans(limit)?;
         Ok(json!({
@@ -1010,10 +1024,7 @@ impl DaemonState {
         ctx: &DaemonContext<'_>,
         params: &Value,
     ) -> Result<Value, FwError> {
-        let limit = params
-            .get("limit")
-            .and_then(Value::as_u64)
-            .unwrap_or(150) as usize;
+        let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(150) as usize;
         let ssh_events = self.store.recent_security_events(limit.min(200))?;
         let entries = crate::traffic::collect_live_traffic(
             ctx.runner,
@@ -1028,10 +1039,7 @@ impl DaemonState {
     }
 
     fn handle_audit_query(&self, params: &Value) -> Result<Value, FwError> {
-        let limit = params
-            .get("limit")
-            .and_then(Value::as_u64)
-            .unwrap_or(50) as usize;
+        let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(50) as usize;
         let records = self.store.recent_audit(limit)?;
         Ok(json!({
             "audit": records,
@@ -1086,9 +1094,8 @@ fn parse_candidate_policy(params: &Value) -> Result<PolicyDocument, FwError> {
         return PolicyDocument::from_toml(toml_text);
     }
     if let Some(policy_val) = params.get("policy") {
-        let doc: PolicyDocument = serde_json::from_value(policy_val.clone()).map_err(|_| {
-            FwError::invalid("policy", "candidate policy object is malformed")
-        })?;
+        let doc: PolicyDocument = serde_json::from_value(policy_val.clone())
+            .map_err(|_| FwError::invalid("policy", "candidate policy object is malformed"))?;
         return Ok(doc);
     }
     Err(FwError::invalid(
@@ -1150,7 +1157,15 @@ mod tests {
         }
     }
 
-    fn test_env(tag: &str) -> (DaemonState, FakeCommandRunner, FakeProbeSource, FixedClock, PathBuf) {
+    fn test_env(
+        tag: &str,
+    ) -> (
+        DaemonState,
+        FakeCommandRunner,
+        FakeProbeSource,
+        FixedClock,
+        PathBuf,
+    ) {
         let dir = std::env::temp_dir().join(format!("fwguard-daemon-{tag}-{}", Uuid::new_v4()));
         let store = Store::open_in_memory().expect("store");
         let config = DaemonConfig {
@@ -1170,8 +1185,14 @@ mod tests {
 
         let runner = FakeCommandRunner::new();
         let cand = dir.join("candidate.nft").display().to_string();
-        let del = dir.join("rollback-delete-managed.nft").display().to_string();
-        runner.on("/usr/sbin/nft --version", FakeResponse::ok("nftables v1.0.9\n"));
+        let del = dir
+            .join("rollback-delete-managed.nft")
+            .display()
+            .to_string();
+        runner.on(
+            "/usr/sbin/nft --version",
+            FakeResponse::ok("nftables v1.0.9\n"),
+        );
         runner.on("/usr/bin/uname -m", FakeResponse::ok("x86_64\n"));
         runner.on(
             "/usr/sbin/sshd -T",
@@ -1179,17 +1200,25 @@ mod tests {
         );
         runner.on(
             "/usr/bin/ss -H -tnp",
-            FakeResponse::ok("ESTAB 0 0 10.0.0.5:9631 213.134.12.26:55555 users:((\"sshd\",pid=1,fd=4))\n"),
+            FakeResponse::ok(
+                "ESTAB 0 0 10.0.0.5:9631 213.134.12.26:55555 users:((\"sshd\",pid=1,fd=4))\n",
+            ),
         );
         runner.on(format!("/usr/sbin/nft -c -f {cand}"), FakeResponse::ok(""));
         runner.on(format!("/usr/sbin/nft -f {cand}"), FakeResponse::ok(""));
         runner.on(format!("/usr/sbin/nft -f {del}"), FakeResponse::ok(""));
         runner.on(
             "/usr/sbin/nft -j list ruleset",
-            FakeResponse::ok(r#"{"nftables":[{"table":{"family":"inet","name":"fwguard_filter"}}]}"#),
+            FakeResponse::ok(
+                r#"{"nftables":[{"table":{"family":"inet","name":"fwguard_filter"}}]}"#,
+            ),
         );
 
-        let clock = FixedClock::new(Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0).single().unwrap());
+        let clock = FixedClock::new(
+            Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0)
+                .single()
+                .unwrap(),
+        );
         (state, runner, probe, clock, dir)
     }
 

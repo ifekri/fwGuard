@@ -484,7 +484,10 @@ mod tests {
     }
 
     fn sample_manifest() -> RecoveryManifest {
-        let now = Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0).single().unwrap();
+        let now = Utc
+            .with_ymd_and_hms(2026, 12, 11, 12, 0, 0)
+            .single()
+            .unwrap();
         RecoveryManifest {
             schema_version: MANIFEST_SCHEMA_VERSION,
             transaction_id: TransactionId::new(),
@@ -534,7 +537,10 @@ mod tests {
     #[test]
     fn clock_jump_and_boot_id_change_trigger_rollback() {
         let manifest = sample_manifest();
-        let created = Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0).single().unwrap();
+        let created = Utc
+            .with_ymd_and_hms(2026, 12, 11, 12, 0, 0)
+            .single()
+            .unwrap();
         assert_eq!(
             manifest
                 .rollback_reason(created + Duration::seconds(30), "boot-abc-123")

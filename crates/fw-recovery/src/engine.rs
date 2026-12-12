@@ -206,7 +206,8 @@ impl<'a> RecoveryEngine<'a> {
         // Stage candidate artifact and run `nft -c -f` check-only validation first.
         let candidate_bytes = req.candidate_nft.as_bytes();
         let candidate_sha256 = sha256_hex(candidate_bytes);
-        let candidate_path = write_atomic_file(&self.dir, CANDIDATE_ARTIFACT_FILE, candidate_bytes)?;
+        let candidate_path =
+            write_atomic_file(&self.dir, CANDIDATE_ARTIFACT_FILE, candidate_bytes)?;
         validate_check_only(self.runner, &candidate_path)?;
 
         let previous_state = match req.previous_accepted_nft.as_deref() {
@@ -426,8 +427,8 @@ impl<'a> RecoveryEngine<'a> {
                     .with_detail("program", (*program).to_owned());
                     let stderr = out.stderr.trim();
                     if !stderr.is_empty() {
-                        err = err
-                            .with_detail("stderr", stderr.chars().take(512).collect::<String>());
+                        err =
+                            err.with_detail("stderr", stderr.chars().take(512).collect::<String>());
                     }
                     return Err(err);
                 }
@@ -569,7 +570,9 @@ mod tests {
     }
 
     fn now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0).single().unwrap()
+        Utc.with_ymd_and_hms(2026, 12, 11, 12, 0, 0)
+            .single()
+            .unwrap()
     }
 
     fn managed_ruleset_json() -> &'static str {
@@ -613,7 +616,11 @@ mod tests {
 
         // Wrong hash must fail confirmation.
         assert!(engine
-            .confirm(res.transaction_id, &"0".repeat(64), now() + Duration::seconds(10))
+            .confirm(
+                res.transaction_id,
+                &"0".repeat(64),
+                now() + Duration::seconds(10)
+            )
             .is_err());
 
         let confirmed = engine

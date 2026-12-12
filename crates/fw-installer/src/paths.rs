@@ -1,0 +1,209 @@
+//! Canonical OS-owned filesystem paths and safe atomic file operations.
+
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use fw_core::error::{ErrorCode, FwError};
+use uuid::Uuid;
+
+/// System and staging paths managed by `fwguard install` / `fwguard uninstall`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstallPaths {
+    /// Optional staging root (`None` for real host `/` paths).
+    pub root_prefix: Option<PathBuf>,
+    /// CLI binary directory (`/usr/bin`).
+    pub bin_dir: PathBuf,
+    /// Daemon/recovery/web binary directory (`/usr/lib/fwguard`).
+    pub libexec_dir: PathBuf,
+    /// Operator configuration directory (`/etc/fwguard`).
+    pub etc_dir: PathBuf,
+    /// Persistent state directory (`/var/lib/fwguard`).
+    pub state_dir: PathBuf,
+    /// Independent recovery directory (`/var/lib/fwguard/recovery`).
+    pub recovery_dir: PathBuf,
+    /// Unprivileged web console state directory (`/var/lib/fwguard-web`).
+    pub web_state_dir: PathBuf,
+    /// Systemd unit directory (`/etc/systemd/system`).
+    pub systemd_dir: PathBuf,
+}
+
+impl InstallPaths {
+    /// Production Linux FHS paths from `docs/18-INSTALL-UPDATE.md`.
+    pub fn system_default() -> Self {
+        Self {
+            root_prefix: None,
+            bin_dir: PathBuf::from("/usr/bin"),
+            libexec_dir: PathBuf::from("/usr/lib/fwguard"),
+            etc_dir: PathBuf::from("/etc/fwguard"),
+            state_dir: PathBuf::from("/var/lib/fwguard"),
+            recovery_dir: PathBuf::from("/var/lib/fwguard/recovery"),
+            web_state_dir: PathBuf::from("/var/lib/fwguard-web"),
+            systemd_dir: PathBuf::from("/etc/systemd/system"),
+        }
+    }
+
+    /// Stage installation under an arbitrary root directory (for dry-run/rootless testing).
+    pub fn under_root(root: impl Into<PathBuf>) -> Self {
+        let root = root.into();
+        let state_dir = root.join("var/lib/fwguard");
+        Self {
+            recovery_dir: state_dir.join("recovery"),
+            bin_dir: root.join("usr/bin"),
+            libexec_dir: root.join("usr/lib/fwguard"),
+            etc_dir: root.join("etc/fwguard"),
+            state_dir,
+            web_state_dir: root.join("var/lib/fwguard-web"),
+            systemd_dir: root.join("etc/systemd/system"),
+            root_prefix: Some(root),
+        }
+    }
+
+    /// Whether these paths target the live host filesystem (`/usr/...`, `/etc/...`).
+    pub fn is_system_default(&self) -> bool {
+        self.root_prefix.is_none()
+    }
+}
+
+/// Ensure `path` is a real non-symlink directory, creating it if absent and applying `mode` on Unix.
+pub fn ensure_real_dir(path: &Path, _mode: u32) -> Result<(), FwError> {
+    if let Ok(meta) = fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            return Err(FwError::new(
+                ErrorCode::VerificationFailed,
+                "target directory path is a symlink or non-directory file",
+            )
+            .with_detail("path", path.display().to_string()));
+        }
+    } else {
+        fs::create_dir_all(path).map_err(|_| {
+            FwError::new(
+                ErrorCode::StorageUnavailable,
+                "could not create target directory",
+            )
+            .with_detail("path", path.display().to_string())
+        })?;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(_mode)).map_err(|_| {
+            FwError::new(
+                ErrorCode::StorageUnavailable,
+                "could not set directory permissions",
+            )
+            .with_detail("path", path.display().to_string())
+        })?;
+    }
+    Ok(())
+}
+
+/// Refuse to operate on a path that already exists as a symlink.
+pub fn reject_symlink(path: &Path) -> Result<(), FwError> {
+    if let Ok(meta) = fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() {
+            return Err(FwError::new(
+                ErrorCode::VerificationFailed,
+                "refusing to write over an existing symbolic link",
+            )
+            .with_detail("path", path.display().to_string()));
+        }
+    }
+    Ok(())
+}
+
+/// Verify `path` is an existing regular non-symlink file and read its bytes (bounded).
+pub fn read_verified_regular_file(path: &Path, max_bytes: usize) -> Result<Vec<u8>, FwError> {
+    let meta = fs::symlink_metadata(path).map_err(|_| {
+        FwError::new(ErrorCode::NotFound, "required source file is missing")
+            .with_detail("path", path.display().to_string())
+    })?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(FwError::new(
+            ErrorCode::VerificationFailed,
+            "source artifact must be a regular file, not a symlink",
+        )
+        .with_detail("path", path.display().to_string()));
+    }
+    if meta.len() as usize > max_bytes {
+        return Err(FwError::new(
+            ErrorCode::MessageTooLarge,
+            "source artifact exceeds maximum allowed installer size",
+        )
+        .with_detail("path", path.display().to_string()));
+    }
+    fs::read(path).map_err(|_| {
+        FwError::new(
+            ErrorCode::StorageUnavailable,
+            "failed to read source artifact",
+        )
+        .with_detail("path", path.display().to_string())
+    })
+}
+
+/// Write `bytes` atomically (`tmp -> sync_all -> chmod -> rename`) into `dest`.
+pub fn write_atomic_with_mode(dest: &Path, bytes: &[u8], _mode: u32) -> Result<(), FwError> {
+    let parent = dest
+        .parent()
+        .ok_or_else(|| FwError::invalid("dest", "destination path must have a parent directory"))?;
+    reject_symlink(dest)?;
+
+    let file_name = dest
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("artifact");
+    let tmp_path = parent.join(format!(".{file_name}.tmp.{}", Uuid::new_v4()));
+
+    {
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(_mode);
+        }
+        let mut file = opts.open(&tmp_path).map_err(|_| {
+            FwError::new(
+                ErrorCode::StorageUnavailable,
+                "could not create temporary installation file",
+            )
+            .with_detail("path", tmp_path.display().to_string())
+        })?;
+        file.write_all(bytes).map_err(|_| {
+            let _ = fs::remove_file(&tmp_path);
+            FwError::new(
+                ErrorCode::StorageUnavailable,
+                "failed while writing installation file",
+            )
+        })?;
+        file.sync_all().map_err(|_| {
+            let _ = fs::remove_file(&tmp_path);
+            FwError::new(
+                ErrorCode::StorageUnavailable,
+                "failed while syncing installation file",
+            )
+        })?;
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&tmp_path, fs::Permissions::from_mode(_mode)).map_err(|_| {
+            let _ = fs::remove_file(&tmp_path);
+            FwError::new(
+                ErrorCode::StorageUnavailable,
+                "failed to set mode on installation file",
+            )
+        })?;
+    }
+
+    fs::rename(&tmp_path, dest).map_err(|_| {
+        let _ = fs::remove_file(&tmp_path);
+        FwError::new(
+            ErrorCode::StorageUnavailable,
+            "failed to atomically replace installation target",
+        )
+        .with_detail("path", dest.display().to_string())
+    })?;
+    Ok(())
+}

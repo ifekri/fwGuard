@@ -12,6 +12,7 @@ members = [
     "crates/fw-store",
     "crates/fw-ipc",
     "crates/fw-cli",
+    "crates/fw-installer",
     "crates/fw-testkit",
 ]
 
@@ -35,6 +36,7 @@ fw-daemon = { path = "crates/fw-daemon" }
 fw-web = { path = "crates/fw-web" }
 fw-store = { path = "crates/fw-store" }
 fw-ipc = { path = "crates/fw-ipc" }
+fw-installer = { path = "crates/fw-installer" }
 fw-testkit = { path = "crates/fw-testkit" }
 
 chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }

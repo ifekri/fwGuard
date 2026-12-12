@@ -242,12 +242,14 @@ fn discover_nft(context: &DiscoveryContext<'_>) -> (NftInfo, Option<String>, boo
             continue;
         }
         let version = parse_nft_version(&output.stdout);
-        let (ruleset, probe_failed) =
-            match context.runner.run(Path::new(path), &["-j", "list", "ruleset"]) {
-                Ok(out) if out.success() => (Some(out.stdout), false),
-                Ok(_) => (None, true),
-                Err(_) => (None, false),
-            };
+        let (ruleset, probe_failed) = match context
+            .runner
+            .run(Path::new(path), &["-j", "list", "ruleset"])
+        {
+            Ok(out) if out.success() => (Some(out.stdout), false),
+            Ok(_) => (None, true),
+            Err(_) => (None, false),
+        };
         return (
             NftInfo {
                 present: true,

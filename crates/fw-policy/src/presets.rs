@@ -243,14 +243,34 @@ pub fn build_preset(id: PresetId, ctx: &PresetContext) -> Result<PolicyDocument,
     match id {
         PresetId::Observe | PresetId::SshShield => {}
         PresetId::WebServer => {
-            rules.push(service_tcp_rule(id, "web-http-https", "80,443", "HTTP and HTTPS web traffic")?);
-            rules.push(service_udp_rule(id, "web-http3", "443", "HTTP/3 QUIC web traffic")?);
+            rules.push(service_tcp_rule(
+                id,
+                "web-http-https",
+                "80,443",
+                "HTTP and HTTPS web traffic",
+            )?);
+            rules.push(service_udp_rule(
+                id,
+                "web-http3",
+                "443",
+                "HTTP/3 QUIC web traffic",
+            )?);
         }
         PresetId::WebTlsOnly => {
-            rules.push(service_tcp_rule(id, "web-https-only", "443", "Strict HTTPS TLS traffic")?);
+            rules.push(service_tcp_rule(
+                id,
+                "web-https-only",
+                "443",
+                "Strict HTTPS TLS traffic",
+            )?);
         }
         PresetId::MailServer => {
-            rules.push(service_tcp_rule(id, "mail-web", "80,443", "Webmail and ACME HTTP/HTTPS")?);
+            rules.push(service_tcp_rule(
+                id,
+                "mail-web",
+                "80,443",
+                "Webmail and ACME HTTP/HTTPS",
+            )?);
             rules.push(service_tcp_rule(
                 id,
                 "mail-smtp-imap",
@@ -384,10 +404,9 @@ mod tests {
     #[test]
     fn web_server_exposes_80_and_443_tcp_and_443_udp() {
         let doc = build_preset(PresetId::WebServer, &PresetContext::default()).expect("web");
-        assert!(doc
-            .rules
-            .iter()
-            .any(|r| r.protocol == Protocol::Tcp && r.dst_ports.contains(80) && r.dst_ports.contains(443)));
+        assert!(doc.rules.iter().any(|r| r.protocol == Protocol::Tcp
+            && r.dst_ports.contains(80)
+            && r.dst_ports.contains(443)));
         assert!(doc
             .rules
             .iter()

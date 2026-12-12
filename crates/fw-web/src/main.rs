@@ -123,7 +123,9 @@ async fn run(cli: Cli) -> Result<(), String> {
                 })?
             };
             let store = AuthStore::load_file(&cli.auth_file).map_err(|e| e.to_string())?;
-            store.enroll(&username, &secret).map_err(|e| e.to_string())?;
+            store
+                .enroll(&username, &secret)
+                .map_err(|e| e.to_string())?;
             store.save_file(&cli.auth_file).map_err(|e| e.to_string())?;
 
             let (cfg, _) = WebConfig::load_or_create(&config_path).map_err(|e| e.to_string())?;
@@ -185,8 +187,7 @@ async fn run(cli: Cli) -> Result<(), String> {
 
             let tls_enabled = tls_material.is_some();
             let auth = AuthStore::load_file(&cli.auth_file).map_err(|e| e.to_string())?;
-            let (config, _) =
-                WebConfig::load_or_create(&config_path).map_err(|e| e.to_string())?;
+            let (config, _) = WebConfig::load_or_create(&config_path).map_err(|e| e.to_string())?;
             let active_slug = config.login_slug();
 
             let backend: Arc<dyn WebBackend> = match preview_fixtures {
@@ -215,9 +216,7 @@ async fn run(cli: Cli) -> Result<(), String> {
                 )
                 .await
                 .map_err(|e| format!("failed to load TLS cert/key: {e}"))?;
-                println!(
-                    "fwguard-web listening on https://{bind}/{active_slug} (TLS 1.3)"
-                );
+                println!("fwguard-web listening on https://{bind}/{active_slug} (TLS 1.3)");
                 axum_server::bind_rustls(bind, tls_config)
                     .serve(router.into_make_service_with_connect_info::<SocketAddr>())
                     .await

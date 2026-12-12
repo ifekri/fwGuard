@@ -119,7 +119,10 @@ impl Store {
             .prior_revision
             .map(|id| {
                 i64::try_from(id.get()).map_err(|_| {
-                    FwError::invalid("prior_revision", "revision number is outside supported range")
+                    FwError::invalid(
+                        "prior_revision",
+                        "revision number is outside supported range",
+                    )
                 })
             })
             .transpose()?;

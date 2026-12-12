@@ -1,0 +1,164 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+            deb_arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+            deb_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.99.0
+          components: rustfmt, clippy
+
+      - name: Verify test suite
+        run: cargo test --workspace --all-features
+
+      - name: Build release binaries
+        run: cargo build --workspace --release
+
+      - name: Package verified release tarball
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          STAGE="dist/fwguard-linux-${ARCH}"
+          mkdir -p "${STAGE}/systemd"
+          cp target/release/fwguard target/release/fwguardd target/release/fwguard-recovery target/release/fwguard-web "${STAGE}/"
+          cp packaging/systemd/*.service packaging/systemd/*.timer "${STAGE}/systemd/"
+          cp README.md LICENSE-MIT LICENSE-APACHE "${STAGE}/"
+          (
+            cd "${STAGE}"
+            sha256sum fwguard fwguardd fwguard-recovery fwguard-web > SHA256SUMS
+          )
+          tar -C dist -czf "dist/fwguard-linux-${ARCH}.tar.gz" "fwguard-linux-${ARCH}"
+          rm -rf "${STAGE}"
+
+      - name: Package Debian .deb (observe mode)
+        env:
+          DEB_ARCH: ${{ matrix.deb_arch }}
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n1)"
+          PKG_DIR="dist/deb/fwguard_${VERSION}_${DEB_ARCH}"
+          mkdir -p "${PKG_DIR}/DEBIAN" \
+                   "${PKG_DIR}/usr/bin" \
+                   "${PKG_DIR}/usr/lib/fwguard" \
+                   "${PKG_DIR}/usr/lib/systemd/system" \
+                   "${PKG_DIR}/usr/share/doc/fwguard"
+          install -m 0755 target/release/fwguard "${PKG_DIR}/usr/bin/fwguard"
+          install -m 0755 target/release/fwguardd "${PKG_DIR}/usr/lib/fwguard/fwguardd"
+          install -m 0755 target/release/fwguard-recovery "${PKG_DIR}/usr/lib/fwguard/fwguard-recovery"
+          install -m 0755 target/release/fwguard-web "${PKG_DIR}/usr/lib/fwguard/fwguard-web"
+          install -m 0644 packaging/systemd/*.service packaging/systemd/*.timer "${PKG_DIR}/usr/lib/systemd/system/"
+          install -m 0644 README.md LICENSE-MIT LICENSE-APACHE "${PKG_DIR}/usr/share/doc/fwguard/"
+
+          cat > "${PKG_DIR}/DEBIAN/control" <<EOF
+          Package: fwguard
+          Version: ${VERSION}
+          Section: net
+          Priority: optional
+          Architecture: ${DEB_ARCH}
+          Maintainer: FWGuard Contributors <ifekri@icloud.com>
+          Depends: nftables, iproute2, systemd
+          Homepage: https://github.com/ifekri/FWGuard
+          Description: Pure-Rust Linux server firewall and SSH defense with independent rollback
+           FWGuard manages host nftables filtering in a dedicated table without
+           flushing foreign firewall rules and protects remote access using an
+           independent timed rollback watchdog. Starts in observe mode on install.
+          EOF
+
+          cat > "${PKG_DIR}/DEBIAN/postinst" <<'EOF'
+          #!/bin/sh
+          set -e
+          if [ "$1" = "configure" ]; then
+              getent group fwguard >/dev/null || groupadd --system fwguard
+              getent passwd fwguard-web >/dev/null || useradd --system --gid fwguard \
+                  --home-dir /var/lib/fwguard-web --shell /usr/sbin/nologin fwguard-web
+              install -d -m 0750 -o root -g fwguard /etc/fwguard
+              install -d -m 0700 -o root -g root /var/lib/fwguard /var/lib/fwguard/recovery
+              install -d -m 0700 -o fwguard-web -g fwguard /var/lib/fwguard-web
+              if [ -d /run/systemd/system ]; then
+                  systemctl daemon-reload
+                  systemctl enable --now fwguard-recovery.timer || true
+                  systemctl enable --now fwguardd.service || true
+              fi
+          fi
+          EOF
+          chmod 0755 "${PKG_DIR}/DEBIAN/postinst"
+
+          cat > "${PKG_DIR}/DEBIAN/prerm" <<'EOF'
+          #!/bin/sh
+          set -e
+          if [ "$1" = "remove" ] && [ -d /run/systemd/system ]; then
+              systemctl disable --now fwguard-web.service 2>/dev/null || true
+              systemctl disable --now fwguardd.service 2>/dev/null || true
+              systemctl disable --now fwguard-recovery.timer 2>/dev/null || true
+          fi
+          EOF
+          chmod 0755 "${PKG_DIR}/DEBIAN/prerm"
+
+          dpkg-deb --root-owner-group --build "${PKG_DIR}" "dist/fwguard_${VERSION}_${DEB_ARCH}.deb"
+          rm -rf dist/deb
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: fwguard-dist-${{ matrix.arch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd artifacts
+          sha256sum *.tar.gz *.deb > SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            artifacts/*.tar.gz
+            artifacts/*.deb
+            artifacts/SHA256SUMS
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            artifacts/*.tar.gz
+            artifacts/*.deb
+            artifacts/SHA256SUMS

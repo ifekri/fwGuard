@@ -58,8 +58,7 @@ impl WebBackend for UnixDaemonBackend {
     ) -> Result<Value, FwError> {
         let mut req = RequestEnvelope::new(method, params);
         req.expected_revision = expected_revision;
-        let resp: ResponseEnvelope =
-            fw_daemon::server::send_unix_request(&self.socket_path, &req)?;
+        let resp: ResponseEnvelope = fw_daemon::server::send_unix_request(&self.socket_path, &req)?;
         if resp.ok {
             Ok(resp.result.unwrap_or(Value::Null))
         } else if let Some(err) = resp.error {
@@ -108,8 +107,8 @@ impl Drop for PreviewBackend {
 impl PreviewBackend {
     /// Construct an isolated in-memory preview backend using repository host fixtures.
     pub fn new(fixture_host_dir: PathBuf) -> Result<Self, FwError> {
-        let recovery_dir = std::env::temp_dir()
-            .join(format!("fwguard-web-preview-{}", uuid::Uuid::new_v4()));
+        let recovery_dir =
+            std::env::temp_dir().join(format!("fwguard-web-preview-{}", uuid::Uuid::new_v4()));
         let store = Store::open_in_memory()?;
         let config = DaemonConfig {
             recovery_dir: recovery_dir.clone(),
@@ -158,7 +157,9 @@ impl PreviewBackend {
         runner.on(format!("/usr/sbin/nft -f {del}"), FakeResponse::ok(""));
         runner.on(
             "/usr/sbin/nft -j list ruleset",
-            FakeResponse::ok(r#"{"nftables":[{"table":{"family":"inet","name":"fwguard_filter"}}]}"#),
+            FakeResponse::ok(
+                r#"{"nftables":[{"table":{"family":"inet","name":"fwguard_filter"}}]}"#,
+            ),
         );
         let now_iso = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
         let sample_klog = format!(

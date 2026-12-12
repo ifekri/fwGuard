@@ -24,7 +24,8 @@ crates/
   fw-ipc/        Length-prefixed JSON envelopes, SO_PEERCRED role auth, idempotency cache
   fw-daemon/     Privileged single-writer `fwguardd` daemon, Unix IPC server, traffic collector
   fw-web/        Unprivileged Axum SSR web console (`fwguard-web`) with TLS 1.3 and Fluent i18n
-  fw-cli/        `fwguard` CLI binary for local discovery, validation, and daemon administration
+  fw-cli/        `fwguard` CLI binary for local discovery, installation, and daemon administration
+  fw-installer/  Pure-Rust safe installation, SHA-256 verification, and uninstallation logic
   fw-testkit/    Shared deterministic test fakes, fixtures, and fixed clocks
 packaging/
   systemd/       Hardened systemd service and timer units

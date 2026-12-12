@@ -15,8 +15,7 @@ use tower::ServiceExt;
 const TEST_SLUG: &str = "aBtF50bv";
 
 fn fixture_host_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/hosts/ubuntu-24.04")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hosts/ubuntu-24.04")
 }
 
 fn build_test_app() -> (axum::Router, Arc<WebState>) {
@@ -100,11 +99,20 @@ fn assert_security_headers_for_path(resp: &axum::response::Response, allow_self_
         .to_str()
         .unwrap();
     if allow_self_script {
-        assert!(csp.contains("script-src 'self'"), "CSP on /logs must scope JS to 'self': {csp}");
+        assert!(
+            csp.contains("script-src 'self'"),
+            "CSP on /logs must scope JS to 'self': {csp}"
+        );
     } else {
-        assert!(csp.contains("script-src 'none'"), "CSP must block all JS: {csp}");
+        assert!(
+            csp.contains("script-src 'none'"),
+            "CSP must block all JS: {csp}"
+        );
     }
-    assert!(csp.contains("style-src 'self'"), "CSP must block inline styles: {csp}");
+    assert!(
+        csp.contains("style-src 'self'"),
+        "CSP must block inline styles: {csp}"
+    );
     assert_eq!(
         resp.headers()
             .get(header::X_FRAME_OPTIONS)
@@ -134,7 +142,11 @@ async fn stealth_404_hides_login_and_css_is_strictly_logical_with_user_tokens() 
             .oneshot(Request::builder().uri(probe).body(Body::empty()).unwrap())
             .await
             .unwrap();
-        assert_eq!(resp.status(), StatusCode::NOT_FOUND, "unauth {probe} must be 404");
+        assert_eq!(
+            resp.status(),
+            StatusCode::NOT_FOUND,
+            "unauth {probe} must be 404"
+        );
         assert_security_headers(&resp);
     }
 
@@ -227,12 +239,24 @@ async fn all_nine_pages_render_in_en_with_bento_header_dropdown_and_live_slug_ch
         let is_logs = path.starts_with("/logs");
         assert_security_headers_for_path(&resp, is_logs);
         let html = body_string(resp).await;
-        assert!(html.contains(r#"<html lang="en" dir="ltr""#), "{path} en html tag");
+        assert!(
+            html.contains(r#"<html lang="en" dir="ltr""#),
+            "{path} en html tag"
+        );
         assert!(!contains_emoji(&html), "emoji leaked in EN page {path}");
-        assert!(!html.contains("style=\""), "inline style violates CSP on {path}");
+        assert!(
+            !html.contains("style=\""),
+            "inline style violates CSP on {path}"
+        );
         if is_logs {
-            assert!(html.contains(r#"<script src="/assets/live-logs.js?v="#), "/logs must load external SSE updater");
-            assert!(!html.contains("<script>"), "inline script forbidden even on /logs");
+            assert!(
+                html.contains(r#"<script src="/assets/live-logs.js?v="#),
+                "/logs must load external SSE updater"
+            );
+            assert!(
+                !html.contains("<script>"),
+                "inline script forbidden even on /logs"
+            );
         } else {
             assert!(!html.contains("<script"), "script tag forbidden on {path}");
         }
@@ -355,13 +379,22 @@ async fn all_nine_pages_render_in_en_with_bento_header_dropdown_and_live_slug_ch
     assert_eq!(logs_en.status(), StatusCode::OK);
     assert_security_headers_for_path(&logs_en, true);
     let logs_html = body_string(logs_en).await;
-    assert!(logs_html.contains(r#"class="app-shell viewport-locked""#), "/logs must lock to a single viewport frame");
+    assert!(
+        logs_html.contains(r#"class="app-shell viewport-locked""#),
+        "/logs must lock to a single viewport frame"
+    );
     assert!(logs_html.contains(r#"class="content content-logs""#));
     assert!(logs_html.contains(r#"class="logs-table-scroll""#));
     assert!(logs_html.contains(r#"class="logs-pagination""#));
     assert!(logs_html.contains(r#"class="th-sort-btn active""#));
-    assert!(logs_html.contains(r#"aria-sort="descending""#), "default sort must be newest-first descending");
-    assert!(!logs_html.contains(r#"<meta http-equiv="refresh""#), "/logs must NOT reload the full page");
+    assert!(
+        logs_html.contains(r#"aria-sort="descending""#),
+        "default sort must be newest-first descending"
+    );
+    assert!(
+        !logs_html.contains(r#"<meta http-equiv="refresh""#),
+        "/logs must NOT reload the full page"
+    );
     assert!(logs_html.contains(r#"data-stream-url="/logs/stream?"#));
     assert!(logs_html.contains(r#"<script src="/assets/live-logs.js?v="#));
     assert!(logs_html.contains(r#"class="flag-svg""#));
@@ -666,7 +699,9 @@ async fn guarded_profile_apply_pending_banner_confirm_dark_theme_and_packet_simu
                 .uri("/preferences/theme")
                 .header(header::COOKIE, &session)
                 .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-                .body(Body::from(format!("csrf_token={csrf}&theme=dark&return_to=/")))
+                .body(Body::from(format!(
+                    "csrf_token={csrf}&theme=dark&return_to=/"
+                )))
                 .unwrap(),
         )
         .await

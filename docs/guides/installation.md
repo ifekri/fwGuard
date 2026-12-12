@@ -1,6 +1,48 @@
 # Installation & System Setup Guide
 
-> **Pre-release notice (`0.1.0-alpha`):** FWGuard does not yet publish signed `.deb` packages. Follow this guide to build from source on a Linux server or test VM (`Ubuntu 22.04/24.04 LTS` or `Debian 12/13`). Always begin in **observe mode** and test on a non-production host or VM before enabling enforcement.
+> **Pre-release notice (`0.1.0-alpha`):** FWGuard starts strictly in **observe mode** on installation and never applies restrictive firewall rules automatically. Always test on a non-production Linux host or VM (`Ubuntu 22.04/24.04 LTS` or `Debian 12/13`) before enabling enforcement.
+
+---
+
+## 0. Fast One-Command Install (Principled & Rust-Native)
+
+FWGuard intentionally **does not** recommend `curl ... | sh` because piping unverified remote scripts straight to `root` bypasses integrity verification and risks partial-download execution ([docs/17-SECURITY.md](../17-SECURITY.md), [docs/18-INSTALL-UPDATE.md](../18-INSTALL-UPDATE.md)).
+
+Instead, installation logic is implemented in Rust inside `fw-installer` (`fwguard install`), verifying SHA-256 manifests and host compatibility before staging any file.
+
+### Option A: One-Line Build & Install from Source (Works Today)
+
+```bash
+git clone https://github.com/ifekri/FWGuard.git && cd FWGuard && cargo build --workspace --release && sudo ./target/release/fwguard install
+```
+
+Preview the exact actions first with zero changes:
+
+```bash
+./target/release/fwguard install --plan
+```
+
+### Option B: Checksum-Verified Release Install (Once a GitHub Release Tag Is Published)
+
+Tagging a release (`v*`) triggers [`.github/workflows/release.yml`](../../.github/workflows/release.yml) to publish signed build provenance, `SHA256SUMS`, `.deb` packages (`amd64` / `arm64`), and `.tar.gz` bundles (`x86_64` / `aarch64`):
+
+**Debian / Ubuntu `.deb` (`amd64` example):**
+```bash
+curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard_0.1.0_amd64.deb \
+  && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
+  && sha256sum --ignore-missing -c SHA256SUMS \
+  && sudo apt-get install -y ./fwguard_0.1.0_amd64.deb
+```
+
+**Release Tarball + Rust Self-Installer (`x86_64` example):**
+```bash
+curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/fwguard-linux-x86_64.tar.gz \
+  && curl -fsSLO https://github.com/ifekri/FWGuard/releases/latest/download/SHA256SUMS \
+  && sha256sum --ignore-missing -c SHA256SUMS \
+  && tar -xzf fwguard-linux-x86_64.tar.gz \
+  && sudo ./fwguard-linux-x86_64/fwguard install
+```
+*(When `SHA256SUMS` is present alongside the extracted binaries, `fwguard install` verifies every binary's SHA-256 digest in Rust again before copying.)*
 
 ---
 
@@ -76,9 +118,30 @@ Then open the printed secret 8-character URL (`http://127.0.0.1:8448/<slug>`) in
 
 ---
 
-## 4. System-Wide Installation (Linux Server / Test VM)
+## 4. Automated vs. Manual System-Wide Installation (Linux Server / Test VM)
 
-### 4.1 Create Dedicated System Users & Directories
+### 4.1 Recommended: Pure-Rust `fwguard install`
+
+After building (`cargo build --workspace --release`) or extracting a verified release archive, run:
+
+```bash
+# Preview compatibility, binary hashes, target paths, and systemd units without writing anything
+./target/release/fwguard install --plan
+
+# Perform atomic installation in observe mode (creates fwguard/fwguard-web accounts,
+# directories, installs binaries and systemd units, starts recovery timer + fwguardd)
+sudo ./target/release/fwguard install
+```
+
+Useful flags:
+- `--from-dir <DIR>` — Directory containing `fwguard`, `fwguardd`, `fwguard-recovery`, `fwguard-web` (defaults to the directory of the running `fwguard` binary).
+- `--checksums <PATH>` — Explicit `SHA256SUMS` manifest to verify before staging (auto-detected if `SHA256SUMS` sits next to the binaries).
+- `--no-start` — Stage files and systemd units without running `systemctl enable --now`.
+- `--root <DIR>` — Stage into an alternate root directory (for packaging or image builds).
+
+### 4.2 Manual Equivalent (Reference)
+
+If you prefer executing each step manually:
 
 Create the unprivileged `fwguard` group (for socket access) and `fwguard-web` service account:
 
@@ -157,7 +220,27 @@ If `ufw` or `firewalld` is running on a host where you intend FWGuard to be the 
 
 ## 6. Uninstalling Safely
 
-### Step 1: Stop Services & Remove Managed Table (if Enforcing)
+### Recommended: Pure-Rust `fwguard uninstall`
+
+`fwguard uninstall` checks for active pending recovery transactions (refusing removal mid-transition), never executes `nft flush ruleset`, and retains audit/state data unless `--purge-data` is specified:
+
+```bash
+# 1) Preview uninstall plan and check whether table inet fwguard_filter is loaded
+sudo fwguard uninstall --plan
+
+# 2) Stop services and remove ONLY table inet fwguard_filter (retains /var/lib/fwguard & /etc/fwguard)
+sudo fwguard uninstall --remove-managed-rules
+
+# Or keep active firewall rules intact while stopping FWGuard services:
+sudo fwguard uninstall --keep-policy
+
+# Add --purge-data to also delete /var/lib/fwguard, /var/lib/fwguard-web, /etc/fwguard, and accounts:
+sudo fwguard uninstall --remove-managed-rules --purge-data
+```
+
+### Manual Uninstall (Reference)
+
+#### Step 1: Stop Services & Remove Managed Table (if Enforcing)
 
 Check whether `table inet fwguard_filter` is currently loaded:
 

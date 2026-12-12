@@ -107,9 +107,8 @@ impl AuthStore {
                 "auth credential file must be a regular file, not a symlink",
             ));
         }
-        let bytes = fs::read(path).map_err(|_| {
-            FwError::new(ErrorCode::StorageUnavailable, "could not read auth file")
-        })?;
+        let bytes = fs::read(path)
+            .map_err(|_| FwError::new(ErrorCode::StorageUnavailable, "could not read auth file"))?;
         let list: Vec<EnrolledUser> = serde_json::from_slice(&bytes).map_err(|_| {
             FwError::new(ErrorCode::VerificationFailed, "auth file JSON is malformed")
         })?;
@@ -378,10 +377,17 @@ mod tests {
 
         // 5 failed logins lock out the client temporarily.
         for _ in 0..MAX_LOGIN_FAILURES {
-            assert!(store.login("127.0.0.2", "admin", "bad-password-123", now).is_err());
+            assert!(store
+                .login("127.0.0.2", "admin", "bad-password-123", now)
+                .is_err());
         }
         let locked = store
-            .login("127.0.0.2", "admin", "StrongPass!2026", now + Duration::seconds(10))
+            .login(
+                "127.0.0.2",
+                "admin",
+                "StrongPass!2026",
+                now + Duration::seconds(10),
+            )
             .expect_err("must be rate limited");
         assert_eq!(locked.code(), ErrorCode::RateLimited);
     }

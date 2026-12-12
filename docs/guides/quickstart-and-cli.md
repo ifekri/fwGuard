@@ -51,13 +51,15 @@ This guide walks through a safe first-time workflow with `fwguard` and documents
 
 ## 3. Command Reference
 
-### Host Diagnostics & Setup
+### Host Diagnostics, Setup & Installation
 
 | Command | Requires Daemon | Description |
 |---|---|---|
 | `fwguard status` | Optional | Queries live `fwguardd` status when connected; falls back to local read-only host probe when offline |
 | `fwguard doctor` | No | Runs read-only OS, kernel, `nft`, interface, SSH, and foreign-firewall ownership diagnostics |
 | `fwguard setup --observe` | No | Previews initial observe-mode inventory and findings without applying any change |
+| `fwguard install [--plan]` | No | Pure-Rust installer: checks compatibility, verifies `SHA256SUMS`, stages binaries/units, starts `fwguardd` in `observe` mode |
+| `fwguard uninstall [--plan]` | No | Safely stops services, optionally deletes only `table inet fwguard_filter` (`--remove-managed-rules`), and retains data unless `--purge-data` |
 
 ### Curated Profiles (`fwguard profile`)
 

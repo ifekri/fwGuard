@@ -34,7 +34,9 @@ pub fn render_overview(
     traffic_entries: &[Value],
 ) -> String {
     let mode = status["mode"].as_str().unwrap_or("observe");
-    let default_input = status["default_input"].as_str().unwrap_or("preserve_existing");
+    let default_input = status["default_input"]
+        .as_str()
+        .unwrap_or("preserve_existing");
     let revision = status["revision"].as_u64().unwrap_or(0);
     let mode_text = match mode {
         "enforcing" => i18n.t(loc, "status-mode-enforcing"),
@@ -77,11 +79,17 @@ pub fn render_overview(
         )
     };
     let posture_checks = [
-        check_row(posture.non_default_ssh_port, "overview-posture-check-ssh-port"),
+        check_row(
+            posture.non_default_ssh_port,
+            "overview-posture-check-ssh-port",
+        ),
         check_row(posture.ssh_shield_enabled, "overview-posture-check-shield"),
         check_row(posture.recovery_ready, "overview-posture-check-recovery"),
         check_row(posture.tls_enabled, "overview-posture-check-tls"),
-        check_row(posture.enforcing_or_active_fw, "overview-posture-check-enforce"),
+        check_row(
+            posture.enforcing_or_active_fw,
+            "overview-posture-check-enforce",
+        ),
     ]
     .join("");
 
@@ -119,9 +127,7 @@ pub fn render_overview(
         [&lbl_listeners, &lbl_rules, &lbl_bans, &lbl_entries],
     );
 
-    let os_name = status["host"]["os"]["pretty_name"]
-        .as_str()
-        .unwrap_or("-");
+    let os_name = status["host"]["os"]["pretty_name"].as_str().unwrap_or("-");
     let nft_ver = status["host"]["nft"]["version"]
         .as_str()
         .map(|v| format!("v{v}"))
@@ -130,7 +136,9 @@ pub fn render_overview(
         .as_array()
         .map(|arr| {
             arr.iter()
-                .filter(|o| o["active"].as_bool() == Some(true) && o["managed"].as_bool() != Some(true))
+                .filter(|o| {
+                    o["active"].as_bool() == Some(true) && o["managed"].as_bool() != Some(true)
+                })
                 .filter_map(|o| o["id"].as_str())
                 .collect()
         })
@@ -190,8 +198,16 @@ pub fn render_overview(
             "overview-kpi-mode-hint",
             &[("default_input", default_input)],
         ),
-        if mode == "enforcing" { "shield-check" } else { "eye" },
-        if mode == "enforcing" { Tone::Success } else { Tone::Primary },
+        if mode == "enforcing" {
+            "shield-check"
+        } else {
+            "eye"
+        },
+        if mode == "enforcing" {
+            Tone::Success
+        } else {
+            Tone::Primary
+        },
         true,
     );
     let stat_bans = ui::stat_card(
@@ -199,7 +215,11 @@ pub fn render_overview(
         &tech(&bans_count.to_string()),
         &i18n.t(loc, "overview-kpi-bans-hint"),
         "ban",
-        if bans_count > 0 { Tone::Danger } else { Tone::Neutral },
+        if bans_count > 0 {
+            Tone::Danger
+        } else {
+            Tone::Neutral
+        },
         true,
     );
     let stat_rules = ui::stat_card(
@@ -215,7 +235,11 @@ pub fn render_overview(
         &escape_html(&watchdog_text),
         &i18n.t(loc, "overview-kpi-watchdog-hint"),
         "check-circle",
-        if is_pending { Tone::Warning } else { Tone::Success },
+        if is_pending {
+            Tone::Warning
+        } else {
+            Tone::Success
+        },
         true,
     );
     let total_pill = ui::badge_dot_html(
@@ -232,7 +256,11 @@ pub fn render_overview(
             escape_html(&i18n.t(loc, "overview-chart-peak")),
             tech(&peak_hour.to_string())
         ),
-        if peak_hour > 0 { Tone::Danger } else { Tone::Neutral },
+        if peak_hour > 0 {
+            Tone::Danger
+        } else {
+            Tone::Neutral
+        },
     );
     let health_list = format!(
         r#"<div class="m-datalist">{}{}{}{}</div>"#,
@@ -911,14 +939,30 @@ pub fn render_defense(
     let metrics = &detector["metrics"];
 
     let profile_cards = [
-        ("relaxed", "defense-profile-relaxed-name", "defense-profile-relaxed-desc"),
-        ("balanced", "defense-profile-balanced-name", "defense-profile-balanced-desc"),
-        ("strict", "defense-profile-strict-name", "defense-profile-strict-desc"),
+        (
+            "relaxed",
+            "defense-profile-relaxed-name",
+            "defense-profile-relaxed-desc",
+        ),
+        (
+            "balanced",
+            "defense-profile-balanced-name",
+            "defense-profile-balanced-desc",
+        ),
+        (
+            "strict",
+            "defense-profile-strict-name",
+            "defense-profile-strict-desc",
+        ),
     ]
     .iter()
     .map(|(slug, name_k, desc_k)| {
         let is_active = *slug == active_profile;
-        let card_cls = if is_active { "card card-selected" } else { "card" };
+        let card_cls = if is_active {
+            "card card-selected"
+        } else {
+            "card"
+        };
         let footer = if is_active {
             format!(
                 r#"<span class="badge badge-primary">{ok}<span>{lbl}</span></span>"#,
@@ -998,7 +1042,12 @@ pub fn render_defense(
     );
     let s3 = ui::stat_card(
         &i18n.t(loc, "defense-metrics-dedup"),
-        &tech(&metrics["duplicates_dropped"].as_u64().unwrap_or(0).to_string()),
+        &tech(
+            &metrics["duplicates_dropped"]
+                .as_u64()
+                .unwrap_or(0)
+                .to_string(),
+        ),
         "pam/sshd",
         "layers",
         Tone::Neutral,
@@ -1134,12 +1183,7 @@ pub fn render_network(i18n: &I18n, loc: Locale, data: &Value) -> String {
 }
 
 /// 7) Recovery & Audit Trail (`GET /recovery`)
-pub fn render_recovery(
-    i18n: &I18n,
-    loc: Locale,
-    status: &Value,
-    audit: &[Value],
-) -> String {
+pub fn render_recovery(i18n: &I18n, loc: Locale, status: &Value, audit: &[Value]) -> String {
     let rec = &status["recovery"];
     let state_html = if rec.is_null() {
         format!(
@@ -1228,7 +1272,9 @@ pub fn render_recovery(
 
 /// 8) System Doctor (`GET /doctor`)
 pub fn render_doctor(i18n: &I18n, loc: Locale, report: &Value) -> String {
-    let state = report["capability"]["state"].as_str().unwrap_or("observe_only");
+    let state = report["capability"]["state"]
+        .as_str()
+        .unwrap_or("observe_only");
     let (v_key, v_cls) = match state {
         "supported" => ("doctor-verdict-supported", "badge badge-success"),
         "unsupported" => ("doctor-verdict-unsupported", "badge badge-danger"),
@@ -1375,7 +1421,11 @@ pub fn render_settings(
         lock_icon = svg("lock"),
         pw_title = escape_html(&i18n.t(loc, "settings-password-title")),
         pw_sub = escape_html(&i18n.t(loc, "settings-password-sub")),
-        cur_pw_html = ui::field_label("current_password", &i18n.t(loc, "settings-current-pass"), true),
+        cur_pw_html = ui::field_label(
+            "current_password",
+            &i18n.t(loc, "settings-current-pass"),
+            true
+        ),
         new_pw_html = ui::field_label("new_password", &i18n.t(loc, "settings-new-pass"), true),
         pw_btn = escape_html(&i18n.t(loc, "settings-save-pass-btn")),
     )
@@ -1546,7 +1596,9 @@ pub fn build_logs_snapshot(
             }
             if let Some(want_port) = port_q {
                 let dpt = e["dest_port"].as_u64().and_then(|p| u16::try_from(p).ok());
-                let spt = e["source_port"].as_u64().and_then(|p| u16::try_from(p).ok());
+                let spt = e["source_port"]
+                    .as_u64()
+                    .and_then(|p| u16::try_from(p).ok());
                 if dpt != Some(want_port) && spt != Some(want_port) {
                     return false;
                 }
@@ -1749,15 +1801,21 @@ pub fn build_logs_snapshot(
             .collect::<Vec<_>>()
             .join("");
 
-        let pg_link = |target_page: usize, label_html: String, extra_cls: &str, aria: &str, disabled: bool| {
+        let pg_link = |target_page: usize,
+                       label_html: String,
+                       extra_cls: &str,
+                       aria: &str,
+                       disabled: bool| {
             if disabled {
                 format!(
                     r#"<span class="pg-btn disabled{extra_cls}" aria-disabled="true" aria-label="{aria_esc}">{label_html}</span>"#,
                     aria_esc = escape_html(aria),
                 )
             } else {
-                let page_qs = build_logs_query(filter, sort_col, sort_dir, target_page, per_page, true);
-                let stream_qs = build_logs_query(filter, sort_col, sort_dir, target_page, per_page, false);
+                let page_qs =
+                    build_logs_query(filter, sort_col, sort_dir, target_page, per_page, true);
+                let stream_qs =
+                    build_logs_query(filter, sort_col, sort_dir, target_page, per_page, false);
                 format!(
                     r#"<a class="pg-btn{extra_cls}" href="/logs?{page_qs}" data-stream-href="/logs/stream?{stream_qs}" aria-label="{aria_esc}">{label_html}</a>"#,
                     page_qs = escape_html(&page_qs),
@@ -1785,7 +1843,13 @@ pub fn build_logs_snapshot(
                 Some(p) => {
                     let active = if p == current_page { " active" } else { "" };
                     let p_str = p.to_string();
-                    pg_link(p, format!(r#"<span dir="ltr" class="mono">{p_str}</span>"#), active, &p_str, false)
+                    pg_link(
+                        p,
+                        format!(r#"<span dir="ltr" class="mono">{p_str}</span>"#),
+                        active,
+                        &p_str,
+                        false,
+                    )
                 }
                 None => String::from(r#"<span class="pg-ellipsis">…</span>"#),
             })
@@ -1816,7 +1880,11 @@ pub fn build_logs_snapshot(
         let summary_txt = escape_html(&i18n.t_args(
             loc,
             "logs-page-summary",
-            &[("start", &start_disp), ("end", &end_disp), ("total", &total_disp)],
+            &[
+                ("start", &start_disp),
+                ("end", &end_disp),
+                ("total", &total_disp),
+            ],
         ));
         let page_ind_txt = escape_html(&i18n.t_args(
             loc,
@@ -1824,10 +1892,34 @@ pub fn build_logs_snapshot(
             &[("page", &page_disp), ("pages", &pages_disp)],
         ));
 
-        let btn_first = pg_link(1, svg("chevrons-left").to_owned(), "", &i18n.t(loc, "logs-page-first"), current_page <= 1);
-        let btn_prev = pg_link(current_page.saturating_sub(1).max(1), svg("chevron-left").to_owned(), "", &i18n.t(loc, "logs-page-prev"), current_page <= 1);
-        let btn_next = pg_link((current_page + 1).min(total_pages), svg("chevron-right").to_owned(), "", &i18n.t(loc, "logs-page-next"), current_page >= total_pages);
-        let btn_last = pg_link(total_pages, svg("chevrons-right").to_owned(), "", &i18n.t(loc, "logs-page-last"), current_page >= total_pages);
+        let btn_first = pg_link(
+            1,
+            svg("chevrons-left").to_owned(),
+            "",
+            &i18n.t(loc, "logs-page-first"),
+            current_page <= 1,
+        );
+        let btn_prev = pg_link(
+            current_page.saturating_sub(1).max(1),
+            svg("chevron-left").to_owned(),
+            "",
+            &i18n.t(loc, "logs-page-prev"),
+            current_page <= 1,
+        );
+        let btn_next = pg_link(
+            (current_page + 1).min(total_pages),
+            svg("chevron-right").to_owned(),
+            "",
+            &i18n.t(loc, "logs-page-next"),
+            current_page >= total_pages,
+        );
+        let btn_last = pg_link(
+            total_pages,
+            svg("chevrons-right").to_owned(),
+            "",
+            &i18n.t(loc, "logs-page-last"),
+            current_page >= total_pages,
+        );
 
         format!(
             r#"<div class="logs-table-scroll"><table class="logs-table">
@@ -1885,7 +1977,7 @@ fn pct_encode_query(raw: &str) -> String {
     out
 }
 
-/// 10) Live Traffic & Firewall Logs (`GET /logs`) in a strict single-frame viewport (`100dvh`)
+/// Section 10: Live Traffic & Firewall Logs (`GET /logs`) in a strict single-frame viewport (`100dvh`)
 /// with internal hover-reveal scrollbar, real-time SSE table updates, column sorting, pagination,
 /// and crisp vector SVG country flags.
 pub fn render_logs(
@@ -1931,7 +2023,10 @@ pub fn render_logs(
 
     let stat_total = ui::stat_card(
         &i18n.t(loc, "logs-stat-total"),
-        &format!(r#"<span id="logs-stat-total" dir="ltr" class="bidi-isolate mono">{}</span>"#, snap.total),
+        &format!(
+            r#"<span id="logs-stat-total" dir="ltr" class="bidi-isolate mono">{}</span>"#,
+            snap.total
+        ),
         &i18n.t(loc, "logs-stat-total-hint"),
         "activity",
         Tone::Primary,
@@ -1939,15 +2034,25 @@ pub fn render_logs(
     );
     let stat_blocked = ui::stat_card(
         &i18n.t(loc, "logs-stat-blocked"),
-        &format!(r#"<span id="logs-stat-blocked" dir="ltr" class="bidi-isolate mono">{}</span>"#, snap.blocked),
+        &format!(
+            r#"<span id="logs-stat-blocked" dir="ltr" class="bidi-isolate mono">{}</span>"#,
+            snap.blocked
+        ),
         &i18n.t(loc, "logs-stat-blocked-hint"),
         "ban",
-        if snap.blocked > 0 { Tone::Danger } else { Tone::Neutral },
+        if snap.blocked > 0 {
+            Tone::Danger
+        } else {
+            Tone::Neutral
+        },
         true,
     );
     let stat_active = ui::stat_card(
         &i18n.t(loc, "logs-stat-active"),
-        &format!(r#"<span id="logs-stat-active" dir="ltr" class="bidi-isolate mono">{}</span>"#, snap.active),
+        &format!(
+            r#"<span id="logs-stat-active" dir="ltr" class="bidi-isolate mono">{}</span>"#,
+            snap.active
+        ),
         &i18n.t(loc, "logs-stat-active-hint"),
         "network",
         Tone::Success,
@@ -1955,7 +2060,10 @@ pub fn render_logs(
     );
     let stat_countries = ui::stat_card(
         &i18n.t(loc, "logs-stat-countries"),
-        &format!(r#"<span id="logs-stat-countries" dir="ltr" class="bidi-isolate mono">{}</span>"#, snap.countries),
+        &format!(
+            r#"<span id="logs-stat-countries" dir="ltr" class="bidi-isolate mono">{}</span>"#,
+            snap.countries
+        ),
         &i18n.t(loc, "logs-stat-countries-hint"),
         "globe",
         Tone::Primary,
@@ -1974,7 +2082,11 @@ pub fn render_logs(
     };
     let live_lbl_now = escape_html(&i18n.t(
         loc,
-        if filter.live { "logs-live-on" } else { "logs-live-paused" },
+        if filter.live {
+            "logs-live-on"
+        } else {
+            "logs-live-paused"
+        },
     ));
     let toggle_href = format!(
         "/logs?tab={}&sort={sort_col}&dir={sort_dir}&page={}&per_page={per_page}&live={}",
@@ -1992,7 +2104,9 @@ pub fn render_logs(
     ));
     let refresh_href = format!(
         "/logs?{}",
-        escape_html(&build_logs_query(filter, sort_col, sort_dir, snap.page, per_page, true))
+        escape_html(&build_logs_query(
+            filter, sort_col, sort_dir, snap.page, per_page, true
+        ))
     );
 
     format!(

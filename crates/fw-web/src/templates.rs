@@ -213,7 +213,10 @@ pub fn render_shell(ctx: &PageContext<'_>, body_html: &str) -> String {
     let tagline = escape_html(&i18n.t(loc, "app-tagline"));
 
     let mode = ctx.status_data["mode"].as_str().unwrap_or("observe");
-    let revision = ctx.status_data["revision"].as_u64().unwrap_or(0).to_string();
+    let revision = ctx.status_data["revision"]
+        .as_u64()
+        .unwrap_or(0)
+        .to_string();
     let (mode_key, mode_tone) = match mode {
         "enforcing" => ("status-mode-enforcing", Tone::Success),
         "maintenance" => ("status-mode-maintenance", Tone::Warning),
@@ -294,7 +297,11 @@ pub fn render_shell(ctx: &PageContext<'_>, body_html: &str) -> String {
     };
 
     let nav_item = |path: &str, icon: &str, key: &str| {
-        let active = if ctx.active_path == path { " active" } else { "" };
+        let active = if ctx.active_path == path {
+            " active"
+        } else {
+            ""
+        };
         format!(
             r#"<a class="nav-link{active}" href="{path}">{}<span>{}</span></a>"#,
             svg(icon),
@@ -397,10 +404,8 @@ pub fn render_shell(ctx: &PageContext<'_>, body_html: &str) -> String {
 
     let is_bento = ctx.active_path == "/";
     let is_logs = ctx.active_path == "/logs";
-    let lock_viewport = (is_bento || is_logs)
-        && !is_pending
-        && ctx.flash_ok.is_none()
-        && ctx.flash_err.is_none();
+    let lock_viewport =
+        (is_bento || is_logs) && !is_pending && ctx.flash_ok.is_none() && ctx.flash_err.is_none();
     let shell_cls = if lock_viewport {
         "app-shell viewport-locked"
     } else {

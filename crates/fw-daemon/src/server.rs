@@ -21,9 +21,9 @@ pub fn send_unix_request(
     socket_path: &Path,
     request: &RequestEnvelope,
 ) -> Result<ResponseEnvelope, FwError> {
+    use fw_ipc::frame::{read_frame, write_frame};
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
-    use fw_ipc::frame::{read_frame, write_frame};
 
     let mut stream = UnixStream::connect(socket_path).map_err(|_| {
         FwError::new(
@@ -67,12 +67,12 @@ pub fn serve_unix_socket(
     ctx: &crate::state::DaemonContext<'_>,
     shutdown: &std::sync::atomic::AtomicBool,
 ) -> Result<(), FwError> {
+    use fw_ipc::frame::{read_frame, write_frame};
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixListener;
     use std::sync::atomic::Ordering;
     use std::time::Duration;
-    use fw_ipc::frame::{read_frame, write_frame};
 
     if let Some(parent) = socket_path.parent() {
         fs::create_dir_all(parent).map_err(|_| {
@@ -160,7 +160,11 @@ fn extract_peer_credentials(
         )
     };
     if rc == 0 {
-        Some(fw_ipc::auth::PeerCredentials::new(cred.uid, cred.gid, Vec::new()))
+        Some(fw_ipc::auth::PeerCredentials::new(
+            cred.uid,
+            cred.gid,
+            Vec::new(),
+        ))
     } else {
         None
     }

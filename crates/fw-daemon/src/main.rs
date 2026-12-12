@@ -99,10 +99,10 @@ fn run(cli: &Cli) -> Result<(), FwError> {
 
     #[cfg(unix)]
     {
+        use fw_detectors::{JournaldSource, LogCursor, LogSource};
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::{Arc, Mutex};
         use std::time::Duration;
-        use fw_detectors::{JournaldSource, LogCursor, LogSource};
 
         let initial_cursor = state
             .detector_cursor("journald")
@@ -177,11 +177,14 @@ fn resolve_group_gid(group_name: &str) -> Result<u32, FwError> {
         let mut parts = line.split(':');
         let Some(name) = parts.next() else { continue };
         let _passwd = parts.next();
-        let Some(gid_str) = parts.next() else { continue };
+        let Some(gid_str) = parts.next() else {
+            continue;
+        };
         if name == group_name {
-            return gid_str.trim().parse::<u32>().map_err(|_| {
-                FwError::invalid("admin_group", "invalid numeric GID in /etc/group")
-            });
+            return gid_str
+                .trim()
+                .parse::<u32>()
+                .map_err(|_| FwError::invalid("admin_group", "invalid numeric GID in /etc/group"));
         }
     }
     Err(FwError::new(

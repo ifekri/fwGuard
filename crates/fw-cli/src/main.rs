@@ -69,6 +69,42 @@ enum Command {
         #[arg(long, default_value_t = 50)]
         limit: usize,
     },
+    /// Install FWGuard binaries, hardened directories, and systemd units (observe mode).
+    Install {
+        /// Directory containing compiled binaries (`fwguard`, `fwguardd`, `fwguard-recovery`, `fwguard-web`).
+        #[arg(long)]
+        from_dir: Option<PathBuf>,
+        /// Optional SHA256SUMS manifest verified before staging binaries.
+        #[arg(long)]
+        checksums: Option<PathBuf>,
+        /// Optional staging root prefix (e.g. for container images or dry-run tests).
+        #[arg(long)]
+        root: Option<PathBuf>,
+        /// Preview installation actions without modifying files or starting services.
+        #[arg(long)]
+        plan: bool,
+        /// Install files without enabling or starting systemd services.
+        #[arg(long)]
+        no_start: bool,
+    },
+    /// Safely uninstall FWGuard (refuses removal during pending recovery transactions).
+    Uninstall {
+        /// Preview removal plan without modifying files, services, or netfilter.
+        #[arg(long)]
+        plan: bool,
+        /// Keep active firewall rules intact while stopping FWGuard services.
+        #[arg(long, conflicts_with = "remove_managed_rules")]
+        keep_policy: bool,
+        /// Remove ONLY `table inet fwguard_filter` cleanly (never flushes foreign tables).
+        #[arg(long, conflicts_with = "keep_policy")]
+        remove_managed_rules: bool,
+        /// Also delete /var/lib/fwguard, /var/lib/fwguard-web, /etc/fwguard, and service accounts.
+        #[arg(long)]
+        purge_data: bool,
+        /// Optional staging root prefix matching `--root` passed to install.
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -395,6 +431,40 @@ fn run(cli: &Cli) -> Result<commands::CommandOutput, FwError> {
             }
         },
         Command::Audit { limit } => commands::audit_query(&transport, *limit, cli.json),
+        Command::Install {
+            from_dir,
+            checksums,
+            root,
+            plan,
+            no_start,
+        } => commands::install_host(
+            &runner,
+            &probe,
+            from_dir.as_deref(),
+            checksums.as_deref(),
+            root.as_deref(),
+            *plan,
+            *no_start,
+            cli.json,
+            now,
+        ),
+        Command::Uninstall {
+            plan,
+            keep_policy,
+            remove_managed_rules,
+            purge_data,
+            root,
+        } => commands::uninstall_host(
+            &runner,
+            &probe,
+            root.as_deref(),
+            *plan,
+            *keep_policy,
+            *remove_managed_rules,
+            *purge_data,
+            cli.json,
+            now,
+        ),
     }
 }
 

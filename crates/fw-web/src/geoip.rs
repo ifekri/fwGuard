@@ -90,7 +90,10 @@ fn parse_tsv_ranges(text: &str) -> Vec<(u32, u32, [u8; 2])> {
             continue;
         };
         let cc_bytes = parts[2].trim().as_bytes();
-        if cc_bytes.len() == 2 && cc_bytes[0].is_ascii_alphabetic() && cc_bytes[1].is_ascii_alphabetic() {
+        if cc_bytes.len() == 2
+            && cc_bytes[0].is_ascii_alphabetic()
+            && cc_bytes[1].is_ascii_alphabetic()
+        {
             out.push((
                 start,
                 end,
@@ -197,22 +200,86 @@ fn fallback_v4_country(v4: Ipv4Addr) -> &'static str {
 /// Map a 2-letter ASCII country code into a static lifetime string slice.
 pub fn intern_country_code(cc: [u8; 2]) -> &'static str {
     match &cc {
-        b"US" => "US", b"DE" => "DE", b"NL" => "NL", b"GB" => "GB", b"FR" => "FR",
-        b"CN" => "CN", b"RU" => "RU", b"IR" => "IR", b"TR" => "TR", b"UA" => "UA",
-        b"PL" => "PL", b"SE" => "SE", b"FI" => "FI", b"NO" => "NO", b"CH" => "CH",
-        b"IT" => "IT", b"ES" => "ES", b"BE" => "BE", b"AT" => "AT", b"CZ" => "CZ",
-        b"RO" => "RO", b"BG" => "BG", b"IE" => "IE", b"DK" => "DK", b"CA" => "CA",
-        b"BR" => "BR", b"MX" => "MX", b"AR" => "AR", b"IN" => "IN", b"SG" => "SG",
-        b"JP" => "JP", b"KR" => "KR", b"VN" => "VN", b"ID" => "ID", b"TW" => "TW",
-        b"HK" => "HK", b"AU" => "AU", b"AE" => "AE", b"SA" => "SA", b"IL" => "IL",
-        b"ZA" => "ZA", b"LT" => "LT", b"LV" => "LV", b"EE" => "EE", b"MD" => "MD",
-        b"BY" => "BY", b"KZ" => "KZ", b"HU" => "HU", b"GR" => "GR", b"PT" => "PT",
-        b"MY" => "MY", b"TH" => "TH", b"PH" => "PH", b"CL" => "CL", b"CO" => "CO",
-        b"SC" => "SC", b"PA" => "PA", b"LU" => "LU", b"SK" => "SK", b"RS" => "RS",
-        b"HR" => "HR", b"SI" => "SI", b"NZ" => "NZ", b"PK" => "PK", b"BD" => "BD",
-        b"EG" => "EG", b"MA" => "MA", b"NG" => "NG", b"KE" => "KE", b"IQ" => "IQ",
-        b"AZ" => "AZ", b"AM" => "AM", b"GE" => "GE", b"UZ" => "UZ", b"QA" => "QA",
-        b"KW" => "KW", b"OM" => "OM", b"BH" => "BH", b"JO" => "JO", b"LB" => "LB",
+        b"US" => "US",
+        b"DE" => "DE",
+        b"NL" => "NL",
+        b"GB" => "GB",
+        b"FR" => "FR",
+        b"CN" => "CN",
+        b"RU" => "RU",
+        b"IR" => "IR",
+        b"TR" => "TR",
+        b"UA" => "UA",
+        b"PL" => "PL",
+        b"SE" => "SE",
+        b"FI" => "FI",
+        b"NO" => "NO",
+        b"CH" => "CH",
+        b"IT" => "IT",
+        b"ES" => "ES",
+        b"BE" => "BE",
+        b"AT" => "AT",
+        b"CZ" => "CZ",
+        b"RO" => "RO",
+        b"BG" => "BG",
+        b"IE" => "IE",
+        b"DK" => "DK",
+        b"CA" => "CA",
+        b"BR" => "BR",
+        b"MX" => "MX",
+        b"AR" => "AR",
+        b"IN" => "IN",
+        b"SG" => "SG",
+        b"JP" => "JP",
+        b"KR" => "KR",
+        b"VN" => "VN",
+        b"ID" => "ID",
+        b"TW" => "TW",
+        b"HK" => "HK",
+        b"AU" => "AU",
+        b"AE" => "AE",
+        b"SA" => "SA",
+        b"IL" => "IL",
+        b"ZA" => "ZA",
+        b"LT" => "LT",
+        b"LV" => "LV",
+        b"EE" => "EE",
+        b"MD" => "MD",
+        b"BY" => "BY",
+        b"KZ" => "KZ",
+        b"HU" => "HU",
+        b"GR" => "GR",
+        b"PT" => "PT",
+        b"MY" => "MY",
+        b"TH" => "TH",
+        b"PH" => "PH",
+        b"CL" => "CL",
+        b"CO" => "CO",
+        b"SC" => "SC",
+        b"PA" => "PA",
+        b"LU" => "LU",
+        b"SK" => "SK",
+        b"RS" => "RS",
+        b"HR" => "HR",
+        b"SI" => "SI",
+        b"NZ" => "NZ",
+        b"PK" => "PK",
+        b"BD" => "BD",
+        b"EG" => "EG",
+        b"MA" => "MA",
+        b"NG" => "NG",
+        b"KE" => "KE",
+        b"IQ" => "IQ",
+        b"AZ" => "AZ",
+        b"AM" => "AM",
+        b"GE" => "GE",
+        b"UZ" => "UZ",
+        b"QA" => "QA",
+        b"KW" => "KW",
+        b"OM" => "OM",
+        b"BH" => "BH",
+        b"JO" => "JO",
+        b"LB" => "LB",
         _ => "ZZ",
     }
 }
@@ -356,8 +423,14 @@ mod tests {
         let db = GeoDb {
             ranges: parse_tsv_ranges(sample),
         };
-        assert_eq!(db.lookup_v4(u32::from(Ipv4Addr::new(1, 0, 0, 5))), Some(*b"AU"));
-        assert_eq!(db.lookup_v4(u32::from(Ipv4Addr::new(8, 8, 8, 8))), Some(*b"US"));
+        assert_eq!(
+            db.lookup_v4(u32::from(Ipv4Addr::new(1, 0, 0, 5))),
+            Some(*b"AU")
+        );
+        assert_eq!(
+            db.lookup_v4(u32::from(Ipv4Addr::new(8, 8, 8, 8))),
+            Some(*b"US")
+        );
         assert_eq!(db.lookup_v4(u32::from(Ipv4Addr::new(9, 9, 9, 9))), None);
     }
 }

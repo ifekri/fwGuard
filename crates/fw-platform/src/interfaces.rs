@@ -166,10 +166,9 @@ Inter-|   Receive                                                |  Transmit
             .addresses
             .iter()
             .any(|address| address.address == "192.0.2.10" && address.network == "192.0.2.0/24"));
-        assert!(eth0
-            .addresses
-            .iter()
-            .any(|address| address.family == AddressFamily::V6 && address.address == "2001:db8::10"));
+        assert!(eth0.addresses.iter().any(
+            |address| address.family == AddressFamily::V6 && address.address == "2001:db8::10"
+        ));
     }
 
     #[test]
