@@ -1,0 +1,28 @@
+[package]
+name = "fw-cli"
+description = "FWGuard command-line firewall administration and diagnostics client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "fwguard"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+fw-core.workspace = true
+fw-daemon.workspace = true
+fw-ipc.workspace = true
+fw-nft.workspace = true
+fw-platform.workspace = true
+fw-policy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+fw-testkit.workspace = true

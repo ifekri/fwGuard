@@ -1,0 +1,24 @@
+[package]
+name = "fw-recovery"
+description = "Independent rollback manifest, two-phase transaction manager and standalone recovery binary for FWGuard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "fwguard-recovery"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+fw-core.workspace = true
+fw-nft.workspace = true
+fw-platform.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+fw-testkit.workspace = true

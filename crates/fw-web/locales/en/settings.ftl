@@ -1,0 +1,14 @@
+settings-title = Panel Settings
+settings-subtitle = Manage your secret 8-character admin login path and administrator credentials.
+settings-login-path-title = Secret Admin Login Path
+settings-login-path-sub = Unauthenticated requests to / or /login return 404 Not Found. Only this exact 8-character path opens the login screen.
+settings-current-path = Active Login Path
+settings-new-path-label = New 8-Character Path (A-Z, a-z, 0-9)
+settings-new-path-placeholder = e.g. aBtF50bv
+settings-save-path-btn = Update Login Path
+settings-rotate-path-btn = Generate Random 8-Char Path
+settings-password-title = Administrator Password
+settings-password-sub = Rotate your enrolled Argon2id login password without using the server terminal.
+settings-current-pass = Current Password
+settings-new-pass = New Password (10–128 chars)
+settings-save-pass-btn = Update Password

@@ -1,0 +1,13 @@
+[Unit]
+Description=FWGuard Independent Rollback Timer
+Documentation=https://github.com/ifekri/FWGuard
+
+[Timer]
+OnBootSec=10s
+OnUnitActiveSec=15s
+AccuracySec=1s
+Persistent=true
+Unit=fwguard-recovery.service
+
+[Install]
+WantedBy=timers.target

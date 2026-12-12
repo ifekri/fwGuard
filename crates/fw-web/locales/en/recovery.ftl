@@ -1,0 +1,13 @@
+recovery-title = Recovery & Audit Trail
+recovery-subtitle = Independent rollback watchdog state and immutable append-only audit log of every administrative action.
+recovery-state-title = Independent Rollback Watchdog
+recovery-state-idle = Idle — no unconfirmed policy transaction pending.
+recovery-state-pending = Active transaction awaiting confirmation.
+recovery-audit-title = Append-Only Audit Log
+recovery-audit-empty = No audit events recorded yet.
+recovery-col-time = Time (UTC)
+recovery-col-actor = Actor
+recovery-col-method = Method
+recovery-col-outcome = Outcome
+recovery-col-revision = Revision
+recovery-col-detail = Code / Detail

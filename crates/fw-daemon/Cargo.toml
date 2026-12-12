@@ -1,0 +1,32 @@
+[package]
+name = "fw-daemon"
+description = "Privileged single-writer firewall daemon, SO_PEERCRED IPC server and detector loop for FWGuard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "fwguardd"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+fw-core.workspace = true
+fw-detectors.workspace = true
+fw-ipc.workspace = true
+fw-nft.workspace = true
+fw-platform.workspace = true
+fw-policy.workspace = true
+fw-recovery.workspace = true
+fw-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+fw-testkit.workspace = true

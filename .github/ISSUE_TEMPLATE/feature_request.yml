@@ -1,0 +1,37 @@
+name: Feature Request
+description: Propose a new firewall rule capability, detector, integration, or UX improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Use Case
+      description: What server security or operational problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the desired CLI, policy schema, Web UI, or nftables behavior.
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Scope / Layer
+      options:
+        - L3/L4 Host Firewall (nftables)
+        - Intrusion Detection (SSH / Services)
+        - Independent Recovery / Safety
+        - CLI / TUI / Web Console
+        - Cloudflare / Threat Intelligence / L7 Proxy Integration
+        - Packaging / OS Compatibility
+    validations:
+      required: true
+  - type: textarea
+    id: safety
+    attributes:
+      label: Safety & Rollback Considerations
+      description: Could this feature risk remote SSH lockout or conflict with existing firewall owners?

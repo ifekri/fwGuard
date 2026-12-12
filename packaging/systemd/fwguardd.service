@@ -1,0 +1,30 @@
+[Unit]
+Description=FWGuard Privileged Firewall and SSH Defense Daemon
+Documentation=https://github.com/ifekri/FWGuard
+After=local-fs.target
+Wants=fwguard-recovery.timer
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/fwguard/fwguardd --socket /run/fwguard/control.sock --db /var/lib/fwguard/state.db --recovery-dir /var/lib/fwguard/recovery --sensitivity balanced --admin-group fwguard
+User=root
+Group=fwguard
+RuntimeDirectory=fwguard
+RuntimeDirectoryMode=0750
+StateDirectory=fwguard
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=3s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fwguard /run/fwguard
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+MemoryDenyWriteExecute=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[package]
+name = "fw-testkit"
+description = "Deterministic fixtures, fake host probes and fake command runner for FWGuard tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+fw-core.workspace = true
+fw-platform.workspace = true
+serde_json.workspace = true

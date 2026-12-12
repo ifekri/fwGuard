@@ -1,0 +1,424 @@
+//! `fwguard` entry point: argument parsing, dispatch and exit-code mapping.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use fw_cli::commands;
+use fw_core::error::FwError;
+use fw_platform::probe::RealProbeSource;
+use fw_platform::runner::RealCommandRunner;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "fwguard",
+    version,
+    about = "Safe Linux server firewall and SSH defense CLI",
+    long_about = "FWGuard inspects the host, validates and compiles deterministic nftables \
+                  batches, previews curated protection profiles, and administers fwguardd \
+                  under independent rollback protection."
+)]
+struct Cli {
+    /// Emit machine-readable JSON instead of human text.
+    #[arg(long, global = true)]
+    json: bool,
+
+    /// Path to the local fwguardd Unix socket for daemon commands.
+    #[arg(long, global = true, default_value = fw_daemon::DEFAULT_SOCKET_PATH)]
+    socket: PathBuf,
+
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+enum Command {
+    /// Show a read-only host and policy summary.
+    Status,
+    /// Report compatibility findings and their reasons.
+    Doctor,
+    /// Preview the initial setup without changing anything.
+    Setup {
+        /// Preview the read-only observe profile.
+        #[arg(long)]
+        observe: bool,
+    },
+    /// Policy validation, compilation, explanation, diff and guarded apply/confirm/rollback.
+    Policy {
+        #[command(subcommand)]
+        command: PolicyCommand,
+    },
+    /// Inspect, preview and apply built-in curated server protection profiles.
+    Profile {
+        #[command(subcommand)]
+        command: ProfileCommand,
+    },
+    /// Manage IP allow/block/ignore entries and temporary bans via fwguardd.
+    Ip {
+        #[command(subcommand)]
+        command: IpCommand,
+    },
+    /// Inspect SSH brute-force detector status and redacted security events.
+    Detectors {
+        #[command(subcommand)]
+        command: DetectorCommand,
+    },
+    /// Query the append-only audit log from fwguardd (requires root).
+    Audit {
+        /// Maximum entries to return.
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ProfileCommand {
+    /// List available protection profiles.
+    List,
+    /// Preview a profile tailored to this host's discovered SSH ports and peers.
+    Preview {
+        /// Profile ID: observe, ssh-shield, web-server, web-tls-only or mail-server.
+        name: String,
+        /// Restrict SSH exclusively to currently detected active management peers.
+        #[arg(long)]
+        restrict_ssh_to_peers: bool,
+    },
+    /// Apply a profile via fwguardd with mandatory independent rollback timer.
+    Apply {
+        /// Profile ID: observe, ssh-shield, web-server, web-tls-only or mail-server.
+        name: String,
+        /// Restrict SSH exclusively to currently detected active management peers.
+        #[arg(long)]
+        restrict_ssh_to_peers: bool,
+        /// Confirmation window in seconds (60..=300, default 90).
+        #[arg(long, default_value_t = 90)]
+        window: u64,
+        /// Optimistic expected current policy revision.
+        #[arg(long)]
+        expected_revision: Option<u64>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum IpCommand {
+    /// List configured IP entries and active temporary bans.
+    List,
+    /// Add an allowed IP or CIDR.
+    Allow {
+        address: String,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long)]
+        expected_revision: Option<u64>,
+    },
+    /// Block an IP or CIDR (permanently or with --ttl seconds).
+    Block {
+        address: String,
+        #[arg(long)]
+        ttl: Option<u64>,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long)]
+        expected_revision: Option<u64>,
+    },
+    /// Exempt an IP or CIDR from automatic SSH detection (not a packet-filter accept).
+    Ignore {
+        address: String,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long)]
+        expected_revision: Option<u64>,
+    },
+    /// Remove an IP/CIDR entry and revoke any active detector bans for it.
+    Unblock {
+        address: String,
+        #[arg(long)]
+        expected_revision: Option<u64>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum DetectorCommand {
+    /// Show SSH detector profile, metrics and active ban count.
+    Status,
+    /// Show recent redacted security events.
+    Events {
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum PolicyCommand {
+    /// Parse, validate and canonicalize a policy file.
+    Validate {
+        /// Path to the policy TOML file.
+        file: PathBuf,
+    },
+    /// Compile a policy file into an nftables batch.
+    Compile {
+        /// Path to the policy TOML file.
+        file: PathBuf,
+        /// Write the batch to this path instead of standard output.
+        #[arg(long)]
+        output: Option<PathBuf>,
+        /// Generate a replacement plan for an existing managed table.
+        #[arg(long)]
+        table_present: bool,
+        /// Run `nft -c -f` against the written batch. Requires root and --output.
+        #[arg(long)]
+        check: bool,
+    },
+    /// Explain the managed decision for one flow.
+    Explain {
+        /// Path to the policy TOML file.
+        file: PathBuf,
+        /// Source address.
+        #[arg(long)]
+        src: String,
+        /// Destination address.
+        #[arg(long)]
+        dst: String,
+        /// Destination port.
+        #[arg(long)]
+        port: Option<u16>,
+        /// Protocol: tcp, udp, icmp, icmpv6 or any.
+        #[arg(long, default_value = "tcp")]
+        proto: String,
+        /// Direction: in, out or forward.
+        #[arg(long, default_value = "in")]
+        direction: String,
+        /// Interface name, when known.
+        #[arg(long)]
+        iface: Option<String>,
+    },
+    /// Show the semantic difference between two policy files.
+    Diff {
+        /// Base policy file.
+        base: PathBuf,
+        /// Candidate policy file.
+        next: PathBuf,
+    },
+    /// Apply a policy file via fwguardd under mandatory independent rollback.
+    Apply {
+        /// Path to the policy TOML file.
+        file: PathBuf,
+        /// Confirmation window in seconds (60..=300, default 90).
+        #[arg(long, default_value_t = 90)]
+        window: u64,
+        /// Optimistic expected current policy revision.
+        #[arg(long)]
+        expected_revision: Option<u64>,
+    },
+    /// Confirm an active pending transaction and promote it to accepted head.
+    Confirm {
+        /// Transaction UUID returned by apply.
+        transaction_id: String,
+        /// Candidate SHA-256 returned by apply.
+        #[arg(long)]
+        hash: String,
+    },
+    /// Immediately roll back an active pending transaction.
+    Rollback,
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(&cli) {
+        Ok(output) => {
+            print!("{}", output.text);
+            if !output.notes.is_empty() {
+                eprint!("{}", output.notes);
+            }
+            ExitCode::from(output.exit_code)
+        }
+        Err(error) => {
+            report_error(&error, cli.json);
+            ExitCode::from(error.exit_code())
+        }
+    }
+}
+
+fn run(cli: &Cli) -> Result<commands::CommandOutput, FwError> {
+    let runner = RealCommandRunner;
+    let probe = RealProbeSource;
+    let transport = commands::UnixIpcTransport::new(&cli.socket);
+    let now = chrono::Utc::now();
+
+    match &cli.command {
+        Command::Status => commands::status_with_daemon(&transport, &runner, &probe, cli.json, now),
+        Command::Doctor => commands::doctor(&runner, &probe, cli.json, now),
+        Command::Setup { observe } => {
+            if !observe {
+                return Err(FwError::new(
+                    fw_core::error::ErrorCode::FeatureNotAvailable,
+                    "only the read-only observe preview is available in this build; pass --observe",
+                ));
+            }
+            commands::setup_preview(&runner, &probe, cli.json, now)
+        }
+        Command::Policy { command } => match command {
+            PolicyCommand::Validate { file } => commands::policy_validate(file, cli.json),
+            PolicyCommand::Compile {
+                file,
+                output,
+                table_present,
+                check,
+            } => commands::policy_compile(
+                &runner,
+                file,
+                output.as_deref(),
+                *table_present,
+                *check,
+                cli.json,
+            ),
+            PolicyCommand::Explain {
+                file,
+                src,
+                dst,
+                port,
+                proto,
+                direction,
+                iface,
+            } => commands::policy_explain(
+                file,
+                src,
+                dst,
+                *port,
+                proto,
+                direction,
+                iface.as_deref(),
+                cli.json,
+            ),
+            PolicyCommand::Diff { base, next } => commands::policy_diff(base, next, cli.json),
+            PolicyCommand::Apply {
+                file,
+                window,
+                expected_revision,
+            } => commands::policy_apply(&transport, file, *window, *expected_revision, cli.json),
+            PolicyCommand::Confirm {
+                transaction_id,
+                hash,
+            } => commands::policy_confirm(&transport, transaction_id, hash, cli.json),
+            PolicyCommand::Rollback => commands::policy_rollback(&transport, cli.json),
+        },
+        Command::Profile { command } => match command {
+            ProfileCommand::List => commands::profile_list(cli.json),
+            ProfileCommand::Preview {
+                name,
+                restrict_ssh_to_peers,
+            } => commands::profile_preview(
+                &runner,
+                &probe,
+                name,
+                *restrict_ssh_to_peers,
+                cli.json,
+                now,
+            ),
+            ProfileCommand::Apply {
+                name,
+                restrict_ssh_to_peers,
+                window,
+                expected_revision,
+            } => commands::profile_apply(
+                &transport,
+                name,
+                *restrict_ssh_to_peers,
+                *window,
+                *expected_revision,
+                cli.json,
+            ),
+        },
+        Command::Ip { command } => match command {
+            IpCommand::List => commands::ip_list(&transport, cli.json),
+            IpCommand::Allow {
+                address,
+                reason,
+                expected_revision,
+            } => commands::ip_mutate(
+                &transport,
+                "add",
+                address,
+                Some("allow"),
+                None,
+                reason.as_deref(),
+                *expected_revision,
+                cli.json,
+            ),
+            IpCommand::Block {
+                address,
+                ttl,
+                reason,
+                expected_revision,
+            } => commands::ip_mutate(
+                &transport,
+                "add",
+                address,
+                Some("block"),
+                *ttl,
+                reason.as_deref(),
+                *expected_revision,
+                cli.json,
+            ),
+            IpCommand::Ignore {
+                address,
+                reason,
+                expected_revision,
+            } => commands::ip_mutate(
+                &transport,
+                "add",
+                address,
+                Some("ignore"),
+                None,
+                reason.as_deref(),
+                *expected_revision,
+                cli.json,
+            ),
+            IpCommand::Unblock {
+                address,
+                expected_revision,
+            } => commands::ip_mutate(
+                &transport,
+                "unblock",
+                address,
+                None,
+                None,
+                None,
+                *expected_revision,
+                cli.json,
+            ),
+        },
+        Command::Detectors { command } => match command {
+            DetectorCommand::Status => commands::detectors_status(&transport, cli.json),
+            DetectorCommand::Events { limit } => {
+                commands::detectors_events(&transport, *limit, cli.json)
+            }
+        },
+        Command::Audit { limit } => commands::audit_query(&transport, *limit, cli.json),
+    }
+}
+
+fn report_error(error: &FwError, json: bool) {
+    if json {
+        let payload = serde_json::json!({
+            "schema_version": 1,
+            "ok": false,
+            "data": serde_json::Value::Null,
+            "error": {
+                "code": error.code().as_str(),
+                "message": error.message(),
+                "details": error.details(),
+            },
+            "request_id": uuid::Uuid::new_v4().to_string(),
+        });
+        eprintln!(
+            "{}",
+            serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".to_owned())
+        );
+        return;
+    }
+    eprintln!("fwguard: {}: {}", error.code().as_str(), error.message());
+    for (key, value) in error.details() {
+        eprintln!("  {key}: {value}");
+    }
+}

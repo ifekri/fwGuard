@@ -1,0 +1,18 @@
+[package]
+name = "fw-nft"
+description = "Deterministic namespaced nftables compiler and check-only validation for FWGuard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+fw-core.workspace = true
+fw-platform.workspace = true
+fw-policy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fw-testkit.workspace = true

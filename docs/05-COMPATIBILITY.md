@@ -1,4 +1,4 @@
-# Ubuntu / Debian Compatibility and Capability Detection
+# Linux Distribution Compatibility and Capability Detection
 
 ## Supported release policy
 
@@ -11,7 +11,13 @@ Support is established by verified package, systemd, kernel and nftables behavio
 | Debian 13 | Tier A / mandatory | Test with its shipped default kernel and nftables. |
 | Ubuntu Server 22.04 LTS | Tier B / required before GA | Test older nftables/kernel features and Rust toolchain minimum. |
 | Ubuntu Server 26.04 LTS | Tier B / required before GA if generally available in package infrastructure | Verify current release packages and security behavior; never assume API parity. |
+| CentOS Stream 9 / 10 | Tier C / detect-only | RHEL-family detection and reason codes only; no packet-filter apply claim. SELinux and firewalld certification later. |
+| AlmaLinux 9 / 10 | Tier C / detect-only | RHEL-compatible detection only; no apply claim until RPM packaging and SELinux/firewalld tests exist. |
+| Rocky Linux 9 / 10 | Tier C / detect-only | RHEL-compatible detection only; no apply claim until certification exists. |
+| CentOS Linux 8 (EOL) | Unsupported | End-of-life release; refuse enforcement and report `EOL_RELEASE`. |
 | Other Debian/Ubuntu or derivatives | Unsupported until qualified | `doctor` may work; packet-filter apply must require explicit support certification. |
+
+RHEL-family releases are a first-class **detection** target from 2026-12-01 (operator direction) but remain Tier C until package, systemd, SELinux, and firewalld evidence exists. Detection never implies enforcement.
 
 Target `x86_64` and `aarch64`; no claim about other architectures until package and integration tests exist. Minimal VPS must have Linux netfilter, systemd and a supported kernel. Containers without CAP_NET_ADMIN and systemd cannot manage the host firewall; report unsupported. Use architecture-neutral policy logic.
 

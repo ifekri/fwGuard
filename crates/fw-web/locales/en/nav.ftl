@@ -1,0 +1,13 @@
+nav-section-protection = Protection
+nav-section-security = Security
+nav-section-operations = Operations
+nav-overview = Overview
+nav-profiles = Protection Profiles
+nav-rules = Firewall Rules
+nav-ips = IP Access & Bans
+nav-logs = Live Traffic Logs
+nav-defense = Attack Defense
+nav-network = Network Exposure
+nav-recovery = Recovery & Audit
+nav-doctor = System Doctor
+nav-settings = Panel Settings

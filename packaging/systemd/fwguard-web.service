@@ -1,0 +1,36 @@
+[Unit]
+Description=FWGuard Unprivileged Local Web Console (Loopback Only)
+Documentation=https://github.com/ifekri/FWGuard
+After=fwguardd.service
+Requires=fwguardd.service
+
+[Service]
+Type=simple
+# Default binding is strictly loopback-only (`127.0.0.1:8448`).
+# Access via SSH port forwarding (`ssh -L 8448:127.0.0.1:8448 user@server`) or
+# configure a systemd drop-in override (`systemctl edit fwguard-web.service`) to
+# pass `--bind 0.0.0.0:8448 --allow-public-bind --tls-auto /var/lib/fwguard-web/tls`
+# (or `--tls-cert` / `--tls-key`).
+ExecStart=/usr/lib/fwguard/fwguard-web --auth-file /var/lib/fwguard-web/users.json serve --bind 127.0.0.1:8448 --socket /run/fwguard/control.sock
+User=fwguard-web
+Group=fwguard
+StateDirectory=fwguard-web
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryDenyWriteExecute=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

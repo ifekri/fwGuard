@@ -1,0 +1,13 @@
+network-title = Network Exposure
+network-subtitle = Host interfaces and listening TCP/UDP sockets discovered from the local kernel.
+network-caveat = A listening socket does not prove external reachability; no remote port probe is performed.
+network-listeners-title = Listening Sockets
+network-listeners-empty = No listening sockets reported.
+network-col-proto = Protocol
+network-col-bind = Bind Address
+network-col-port = Port
+network-col-process = Process
+network-interfaces-title = Network Interfaces
+network-interfaces-empty = No network interfaces reported.
+network-col-iface = Interface
+network-col-addresses = Assigned Addresses

@@ -1,0 +1,43 @@
+[package]
+name = "fw-web"
+description = "Unprivileged 100% Rust SSR web management console for FWGuard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "fwguard-web"
+path = "src/main.rs"
+
+[dependencies]
+argon2 = "0.5"
+axum = { version = "0.7", default-features = false, features = ["form", "http1", "query", "tokio"] }
+axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std", "tls12"] }
+chrono.workspace = true
+clap.workspace = true
+fluent-bundle = "0.15"
+futures-core = "0.3"
+fw-core.workspace = true
+fw-daemon.workspace = true
+fw-detectors.workspace = true
+fw-ipc.workspace = true
+fw-nft.workspace = true
+fw-platform.workspace = true
+fw-policy.workspace = true
+fw-recovery.workspace = true
+fw-store.workspace = true
+http = "1"
+rand = "0.8"
+rcgen = "0.13"
+serde.workspace = true
+serde_json.workspace = true
+subtle = "2"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+unic-langid = "0.9"
+uuid.workspace = true
+
+[dev-dependencies]
+fw-testkit.workspace = true
+tower = { version = "0.5", features = ["util"] }

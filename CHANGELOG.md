@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to FWGuard will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- **Multi-crate Rust workspace** (`12` crates) implementing core firewall primitives, policy engine, host discovery, nftables compiler, independent recovery, SSH detector, SQLite storage, Unix IPC, daemon, CLI, and SSR web console.
+- **Privileged single-writer daemon (`fwguardd`)** in `fw-daemon` with Linux `SO_PEERCRED` peer-credential authorization, optimistic revision locking, idempotency cache, and append-only SQLite audit log.
+- **Independent rollback engine (`fwguard-recovery`)** in `fw-recovery` supporting two-phase `Armed -> AppliedPending -> Confirmed / Restored` transitions, SHA-256 verified artifacts, readback verification, boot-ID change detection, backward clock-skew protection, and `systemd` timer integration.
+- **OpenSSH intrusion detector** in `fw-detectors` with bounded `journald` and symlink-safe file tailers, linear-time ReDoS-safe log parsing, sliding-window deduplication, repeat-offender escalation, and protected management peer exemptions.
+- **Curated protection profiles** in `fw-policy`: `observe`, `ssh-shield`, `web-server`, `web-tls-only`, and `mail-server`, automatically preserving discovered non-standard SSH ports and active SSH client peers.
+- **Unprivileged Rust SSR Web Console (`fwguard-web`)** with Argon2id local admin enrollment, 8-character stealth login slug, constant-time CSRF protection, login rate limiting, optional TLS 1.3 (`rustls` + `rcgen`), offline GeoIP country lookup, and SSE live traffic stream on `/logs`.
+- **Systemd hardening units** under `packaging/systemd/` (`fwguardd.service`, `fwguard-recovery.service`, `fwguard-recovery.timer`, `fwguard-web.service`).
+- **Repository documentation and community files**: English `README.md`, operator guides under `docs/guides/`, `LICENSE-MIT`, `LICENSE-APACHE`, `SECURITY.md`, `CONTRIBUTING.md`, and GitHub templates.
+
+### Changed
+- Standardized `fwguard-web.service` to bind strictly to loopback (`127.0.0.1:8448`) by default, matching the security model.
+- Aligned `fwguard-recovery.service` binary path to `/usr/lib/fwguard/fwguard-recovery`.
+- Updated `fwguard status` to query `fwguardd` over Unix IPC when available and cleanly fall back to local host discovery offline.
+- Made the repository and Web UI 100% English by removing non-English localization files and unrelated AI prompt/reference artifacts.
+
+### Known Limitations (Pre-Release `0.1.0-alpha`)
+- End-to-end live Linux VM acceptance tests (`Ubuntu 24.04`, `Debian 12/13`) with live `nft -f` and `systemd` timer failover have not yet been executed; current test coverage (`320` tests) uses deterministic mocks/fixtures and in-memory SQLite.
+- Automatic bans triggered by `fw-detectors` in `fwguardd` are currently persisted to SQLite and in-memory policy state; automatic live `nft` set synchronization on each detector ban is not yet wired.
+- Debian `.deb` packaging, Ratatui TUI (`MGT-002`), TOTP/WebAuthn MFA for the Web Console, and Cloudflare-parity L3/L4 rate limiting, GeoIP/ASN policy enforcement, and L7 HTTP WAF/caching remain planned (see `docs/guides/cloudflare-roadmap.md`).

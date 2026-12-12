@@ -1,0 +1,55 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/fw-core",
+    "crates/fw-policy",
+    "crates/fw-platform",
+    "crates/fw-nft",
+    "crates/fw-recovery",
+    "crates/fw-detectors",
+    "crates/fw-daemon",
+    "crates/fw-web",
+    "crates/fw-store",
+    "crates/fw-ipc",
+    "crates/fw-cli",
+    "crates/fw-testkit",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ifekri/FWGuard"
+homepage = "https://github.com/ifekri/FWGuard"
+authors = ["ifekri", "FWGuard contributors"]
+
+[workspace.dependencies]
+fw-core = { path = "crates/fw-core" }
+fw-policy = { path = "crates/fw-policy" }
+fw-platform = { path = "crates/fw-platform" }
+fw-nft = { path = "crates/fw-nft" }
+fw-recovery = { path = "crates/fw-recovery" }
+fw-detectors = { path = "crates/fw-detectors" }
+fw-daemon = { path = "crates/fw-daemon" }
+fw-web = { path = "crates/fw-web" }
+fw-store = { path = "crates/fw-store" }
+fw-ipc = { path = "crates/fw-ipc" }
+fw-testkit = { path = "crates/fw-testkit" }
+
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+clap = { version = "4.5", features = ["derive"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+uuid = { version = "1", features = ["v4", "v5", "serde"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"

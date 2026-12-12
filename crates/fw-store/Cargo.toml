@@ -1,0 +1,18 @@
+[package]
+name = "fw-store"
+description = "SQLite schema, Rust migrations and repositories for FWGuard durable state"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+fw-core.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+fw-testkit.workspace = true
+tempfile = "3"

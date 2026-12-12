@@ -1,0 +1,12 @@
+[package]
+name = "fw-platform"
+description = "Read-only host, capability, firewall-owner and listener discovery for FWGuard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+fw-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true

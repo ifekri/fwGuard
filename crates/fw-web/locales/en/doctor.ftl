@@ -1,0 +1,13 @@
+doctor-title = System Doctor
+doctor-subtitle = Read-only host compatibility, nftables readiness, and external firewall ownership report.
+doctor-verdict-supported = Supported
+doctor-verdict-observe = Observe Only
+doctor-verdict-unsupported = Unsupported
+doctor-findings-title = Diagnostic Findings
+doctor-findings-empty = No compatibility issues found.
+doctor-owners-title = Detected Firewall Owners
+doctor-owners-empty = No conflicting external firewall owners detected.
+doctor-col-code = Code
+doctor-col-severity = Severity
+doctor-col-message = Finding
+doctor-col-fix = Safe Remediation

@@ -1,0 +1,20 @@
+[package]
+name = "fw-detectors"
+description = "Linear-time intrusion detection, deduplication and threshold engine for FWGuard"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+fw-core.workspace = true
+fw-platform.workspace = true
+fw-policy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+fw-nft.workspace = true
+fw-testkit.workspace = true

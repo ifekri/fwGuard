@@ -1,0 +1,1977 @@
+/* ============================================================================
+   FWGuard Design System — Enterprise Visual Tokens + CSS Logical Properties
+   ============================================================================ */
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.141 0.005 285.823);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.141 0.005 285.823);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.141 0.005 285.823);
+  --primary: oklch(0.457 0.24 277.023);
+  --primary-foreground: oklch(0.962 0.018 272.314);
+  --secondary: oklch(0.967 0.001 286.375);
+  --secondary-foreground: oklch(0.21 0.006 285.885);
+  --muted: oklch(0.967 0.001 286.375);
+  --muted-foreground: oklch(0.552 0.016 285.938);
+  --accent: oklch(0.967 0.001 286.375);
+  --accent-foreground: oklch(0.21 0.006 285.885);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.92 0.004 286.32);
+  --input: oklch(0.92 0.004 286.32);
+  --ring: oklch(0.705 0.015 286.067);
+  --chart-1: oklch(0.871 0.006 286.286);
+  --chart-2: oklch(0.552 0.016 285.938);
+  --chart-3: oklch(0.442 0.017 285.786);
+  --chart-4: oklch(0.37 0.013 285.805);
+  --chart-5: oklch(0.274 0.006 286.033);
+  --radius: 0.45rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.141 0.005 285.823);
+  --sidebar-primary: oklch(0.511 0.262 276.966);
+  --sidebar-primary-foreground: oklch(0.962 0.018 272.314);
+  --sidebar-accent: oklch(0.967 0.001 286.375);
+  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
+  --sidebar-border: oklch(0.92 0.004 286.32);
+  --sidebar-ring: oklch(0.705 0.015 286.067);
+
+  /* Mantine 10 Semantic Surface & Status Mapping (Light: pure white surfaces) */
+  --mantine-color-body: var(--background);
+  --mantine-color-bright: oklch(0.12 0.006 285.823);
+  --mantine-color-text: var(--foreground);
+  --mantine-color-secondary-text: oklch(0.44 0.014 285.9);
+  --mantine-color-border: var(--border);
+  --mantine-color-default: var(--background);
+  --mantine-color-default-hover: oklch(0.975 0.002 286.3);
+  --mantine-color-default-border: oklch(0.865 0.006 286.3);
+  --mantine-sidebar-bg: var(--background);
+  --mantine-disabled-opacity: 0.55;
+  --success: oklch(0.55 0.16 155);
+  --warning: oklch(0.60 0.16 58); /* accessible amber-orange on white */
+  --warning-solid: oklch(0.76 0.16 78);
+  --warning-solid-fg: oklch(0.18 0.02 60);
+}
+
+.dark {
+  --background: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.21 0.006 285.885);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.21 0.006 285.885);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.398 0.195 277.366);
+  --primary-foreground: oklch(0.962 0.018 272.314);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.274 0.006 286.033);
+  --muted-foreground: oklch(0.705 0.015 286.067);
+  --accent: oklch(0.274 0.006 286.033);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.552 0.016 285.938);
+  --chart-1: oklch(0.871 0.006 286.286);
+  --chart-2: oklch(0.552 0.016 285.938);
+  --chart-3: oklch(0.442 0.017 285.786);
+  --chart-4: oklch(0.37 0.013 285.805);
+  --chart-5: oklch(0.274 0.006 286.033);
+  --sidebar: oklch(0.21 0.006 285.885);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.585 0.233 277.117);
+  --sidebar-primary-foreground: oklch(0.962 0.018 272.314);
+  --sidebar-accent: oklch(0.274 0.006 286.033);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.552 0.016 285.938);
+
+  /* Mantine 10 Dark Surface & Status Mapping */
+  --mantine-color-body: var(--background);
+  --mantine-color-bright: oklch(0.99 0 0);
+  --mantine-color-text: oklch(0.94 0.004 286);
+  --mantine-color-secondary-text: oklch(0.74 0.012 286);
+  --mantine-color-border: var(--border);
+  --mantine-color-default: oklch(0.24 0.006 285.885);
+  --mantine-color-default-hover: oklch(0.285 0.007 285.9);
+  --mantine-color-default-border: oklch(1 0 0 / 15%);
+  --mantine-sidebar-bg: var(--sidebar);
+  --success: oklch(0.72 0.16 155);
+  --warning: oklch(0.83 0.16 84);
+  --warning-solid: oklch(0.80 0.16 82);
+  --warning-solid-fg: oklch(0.16 0.02 60);
+}
+
+/* Base Reset & Typography */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-block-size: 100%;
+  background-color: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Mantine ScrollArea-style thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--mantine-color-default-border) transparent;
+}
+
+/* BiDi Isolation & Tabular Numerals for Technical Firewall Values */
+.bidi-isolate {
+  unicode-bidi: isolate;
+  direction: ltr;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Crisp Inline SVG Country Flag + BiDi IP Pair */
+.ip-flag-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.flag-svg {
+  inline-size: 1.25rem;
+  block-size: 0.875rem;
+  border-radius: 2px;
+  border: 1px solid oklch(0.5 0 0 / 22%);
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.flag-svg-neutral {
+  color: var(--mantine-color-secondary-text);
+  border-color: var(--mantine-color-border);
+}
+
+.ip-cc {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--mantine-color-secondary-text);
+  letter-spacing: 0.03em;
+}
+
+.svc-tag {
+  display: inline-flex;
+  align-items: center;
+  padding-block: 0.08rem;
+  padding-inline: 0.4rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-border);
+  background-color: var(--mantine-color-default);
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--mantine-color-secondary-text);
+  white-space: nowrap;
+}
+
+.logs-filter-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 0.8fr 0.8fr 0.9fr auto;
+  gap: 0.65rem;
+  align-items: end;
+}
+
+@media (max-width: 900px) {
+  .logs-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .logs-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Uniform SVG Icons + RTL Mirroring */
+.icon {
+  inline-size: 1rem;
+  block-size: 1rem;
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.icon-xs {
+  inline-size: 0.85rem;
+  block-size: 0.85rem;
+}
+
+.nav-link .icon {
+  inline-size: 1.2rem;
+  block-size: 1.2rem;
+}
+
+[dir="rtl"] .icon-directional {
+  transform: scaleX(-1);
+}
+
+/* ============================================================================
+   Mantine AppShell (Navbar + Header + Main)
+   ============================================================================ */
+
+.app-shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-block-size: 100dvh;
+}
+
+.sidebar {
+  background-color: var(--mantine-sidebar-bg);
+  color: var(--sidebar-foreground);
+  border-inline-end: 1px solid var(--mantine-color-border);
+  padding-block: 0.85rem;
+  padding-inline: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding-inline: 0.4rem;
+  padding-block: 0.25rem;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.125rem;
+  block-size: 2.125rem;
+  border-radius: var(--radius);
+  background-color: var(--sidebar-primary);
+  color: var(--sidebar-primary-foreground);
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--mantine-color-bright);
+  line-height: 1.2;
+}
+
+.brand-sub {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--mantine-color-secondary-text);
+  margin-block-start: 0.1rem;
+}
+
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.nav-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--mantine-color-secondary-text);
+  padding-inline: 0.75rem;
+  padding-block: 0.35rem 0.2rem;
+}
+
+/* Mantine NavLink variant="rail" (40px height, 20px icon, crisp 3px inline-start rail bar) */
+.nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 2.45rem;
+  padding-block: 0.45rem;
+  padding-inline: 0.75rem;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  color: var(--sidebar-foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+[dir="rtl"] .nav-link {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.nav-link:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.nav-link.active {
+  background-color: var(--mantine-color-default-hover);
+  color: var(--sidebar-primary);
+  font-weight: 600;
+}
+
+.nav-link.active::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 3px;
+  background-color: var(--sidebar-primary);
+}
+
+.sidebar-footer {
+  margin-block-start: auto;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--mantine-color-border);
+}
+
+.sidebar-engine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.45rem;
+  padding-inline: 0.65rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-border);
+  background-color: var(--mantine-color-default);
+  font-size: 0.76rem;
+}
+
+.main-column {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  background-color: var(--mantine-color-body);
+}
+
+/* Mantine AppShell.Header */
+.status-strip {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-block-size: 3.25rem;
+  padding-block: 0.45rem;
+  padding-inline: 1.25rem;
+  border-block-end: 1px solid var(--mantine-color-border);
+  background-color: var(--mantine-color-body);
+}
+
+.status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.hdr-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.hdr-divider {
+  inline-size: 1px;
+  block-size: 1.25rem;
+  background-color: var(--mantine-color-border);
+  margin-inline: 0.15rem;
+}
+
+/* Mantine ActionIcon variant="default" */
+.hdr-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.125rem;
+  block-size: 2.125rem;
+  padding: 0;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-default);
+  color: var(--mantine-color-text);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.hdr-icon-btn:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+/* Mantine Menu / Popover Dropdown (pure HTML <details>) */
+.hdr-dropdown {
+  position: relative;
+}
+
+.hdr-dropdown > summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  block-size: 2.125rem;
+  padding-inline: 0.65rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-default);
+  color: var(--mantine-color-text);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: background-color 0.12s ease;
+}
+
+.hdr-dropdown > summary::-webkit-details-marker {
+  display: none;
+}
+
+.hdr-dropdown > summary:hover,
+.hdr-dropdown[open] > summary {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.hdr-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 0.35rem);
+  inset-inline-end: 0;
+  min-inline-size: 12rem;
+  padding: 0.3rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-border);
+  background-color: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 8px 24px oklch(0 0 0 / 12%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  z-index: 60;
+}
+
+.hdr-menu-header {
+  padding-block: 0.35rem;
+  padding-inline: 0.6rem;
+  border-block-end: 1px solid var(--mantine-color-border);
+  margin-block-end: 0.15rem;
+}
+
+.hdr-menu-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--mantine-color-bright);
+}
+
+.hdr-menu-sub {
+  font-size: 0.74rem;
+  color: var(--mantine-color-secondary-text);
+}
+
+.hdr-menu-item {
+  inline-size: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.45rem;
+  padding-inline: 0.6rem;
+  border: none;
+  border-radius: calc(var(--radius) - 0.1rem);
+  background: transparent;
+  color: var(--popover-foreground);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: start;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.12s ease;
+}
+
+.hdr-menu-item:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.hdr-menu-item.active {
+  color: var(--sidebar-primary);
+  font-weight: 600;
+}
+
+.hdr-menu-item-danger {
+  color: var(--destructive);
+}
+
+/* ============================================================================
+   Mantine Component Primitives (Paper, ThemeIcon, Badge, Avatar, Stat, Button)
+   ============================================================================ */
+
+.m-paper,
+.card {
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--mantine-color-border);
+  border-radius: var(--radius);
+  padding-block: 1rem;
+  padding-inline: 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.card-selected {
+  border-color: var(--sidebar-primary);
+  box-shadow: 0 0 0 1px var(--sidebar-primary);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.card-title {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--mantine-color-bright);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.m-divider {
+  border: none;
+  border-block-start: 1px solid var(--mantine-color-border);
+  margin: 0;
+  inline-size: 100%;
+}
+
+/* Mantine ThemeIcon variant="default" */
+.m-theme-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-default);
+  flex-shrink: 0;
+}
+
+/* Mantine circular solid status ThemeIcon (high contrast in both Light & Dark) */
+.m-status-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.15rem;
+  block-size: 1.15rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.m-status-ok {
+  background-color: var(--success);
+  color: oklch(0.99 0 0);
+}
+
+.m-status-warn {
+  background-color: var(--warning-solid);
+  color: var(--warning-solid-fg);
+}
+
+/* Mantine Avatar (initials) */
+.m-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.45rem;
+  block-size: 1.45rem;
+  border-radius: 999px;
+  background-color: var(--sidebar-primary);
+  color: var(--sidebar-primary-foreground);
+  font-size: 0.65rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* Semantic Tones */
+.m-tone-neutral {
+  color: var(--mantine-color-secondary-text);
+}
+
+.m-tone-primary {
+  color: var(--sidebar-primary);
+}
+
+.m-tone-success {
+  color: var(--success);
+}
+
+.m-tone-warning {
+  color: var(--warning);
+}
+
+.m-tone-danger {
+  color: var(--destructive);
+}
+
+/* Mantine Badge (strictly dot, outline, or filled — zero light variant) */
+.m-badge,
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding-block: 0.16rem;
+  padding-inline: 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-default);
+  color: var(--mantine-color-text);
+  white-space: nowrap;
+}
+
+.m-badge-outline.m-tone-primary,
+.badge-primary {
+  border-color: var(--sidebar-primary);
+  color: var(--sidebar-primary);
+  background-color: transparent;
+}
+
+.m-badge-outline.m-tone-success,
+.badge-success {
+  border-color: var(--success);
+  color: var(--success);
+  background-color: transparent;
+}
+
+.m-badge-outline.m-tone-warning,
+.badge-warning {
+  border-color: var(--warning);
+  color: var(--warning);
+  background-color: transparent;
+}
+
+.m-badge-outline.m-tone-danger,
+.badge-danger {
+  border-color: var(--destructive);
+  color: var(--destructive);
+  background-color: transparent;
+}
+
+.m-badge-filled.m-fill-primary {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+
+.m-badge-filled.m-fill-success {
+  background-color: var(--success);
+  color: oklch(0.99 0 0);
+  border-color: transparent;
+}
+
+.m-badge-filled.m-fill-warning {
+  background-color: var(--warning-solid);
+  color: var(--warning-solid-fg);
+  border-color: transparent;
+}
+
+.m-badge-filled.m-fill-danger {
+  background-color: var(--destructive);
+  color: oklch(0.99 0 0);
+  border-color: transparent;
+}
+
+.m-dot,
+.status-dot {
+  display: inline-block;
+  inline-size: 0.45rem;
+  block-size: 0.45rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.m-dot-neutral {
+  background-color: var(--mantine-color-secondary-text);
+}
+
+.m-dot-primary {
+  background-color: var(--sidebar-primary);
+}
+
+.m-dot-success,
+.status-dot {
+  background-color: var(--success);
+}
+
+.m-dot-warning,
+.status-dot-warn {
+  background-color: var(--warning);
+}
+
+.m-dot-danger {
+  background-color: var(--destructive);
+}
+
+@keyframes fwg-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.live-pulse {
+  animation: fwg-pulse 1.8s ease-in-out infinite;
+}
+
+/* Mantine Stat */
+.m-stat {
+  gap: 0.35rem;
+}
+
+.m-stat-compact {
+  padding-block: 0.65rem;
+  padding-inline: 0.9rem;
+  gap: 0.2rem;
+}
+
+.m-stat-head,
+.kpi-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.m-stat-label {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--mantine-color-secondary-text);
+  white-space: nowrap;
+}
+
+.m-stat-value,
+.kpi-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--mantine-color-bright);
+  white-space: nowrap;
+}
+
+.m-stat-hint,
+.kpi-hint {
+  font-size: 0.74rem;
+  color: var(--mantine-color-secondary-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Mantine Buttons: One `filled` primary action, everything else `default` */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  block-size: 2.25rem;
+  padding-inline: 0.9rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-default);
+  color: var(--mantine-color-text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+}
+
+.btn:hover {
+  background-color: var(--mantine-color-default-hover);
+}
+
+.btn-primary {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+
+.btn-primary:hover {
+  opacity: 0.92;
+  background-color: var(--primary);
+}
+
+/* Mantine "Red only on the action" — default surface with red label/icon */
+.btn-danger-outline {
+  background-color: var(--mantine-color-default);
+  color: var(--destructive);
+  border-color: var(--mantine-color-default-border);
+}
+
+.btn-danger-outline:hover {
+  background-color: var(--mantine-color-default-hover);
+  border-color: var(--destructive);
+}
+
+/* Reserved strictly for explicit destructive confirmation (Rollback Now) */
+.btn-destructive {
+  background-color: var(--destructive);
+  color: oklch(0.99 0 0);
+  border-color: transparent;
+}
+
+.btn-destructive:hover {
+  opacity: 0.92;
+  background-color: var(--destructive);
+}
+
+.btn-sm {
+  block-size: 1.95rem;
+  padding-inline: 0.7rem;
+  font-size: 0.78rem;
+}
+
+.btn-block {
+  inline-size: 100%;
+}
+
+/* Mantine EmptyState */
+.m-empty,
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding-block: 1.35rem;
+  padding-inline: 1rem;
+  text-align: center;
+  border: 1px dashed var(--mantine-color-border);
+  border-radius: var(--radius);
+  flex: 1;
+}
+
+.m-empty-text {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--mantine-color-secondary-text);
+  max-inline-size: 26rem;
+}
+
+/* Mantine DataList (aligned end values) */
+.m-datalist {
+  display: flex;
+  flex-direction: column;
+}
+
+.m-datalist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-block: 0.45rem;
+  border-block-end: 1px solid var(--mantine-color-border);
+  font-size: 0.8rem;
+}
+
+.m-datalist-row:last-child {
+  border-block-end: none;
+}
+
+.m-datalist-key {
+  color: var(--mantine-color-secondary-text);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.m-datalist-val {
+  color: var(--mantine-color-text);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ============================================================================
+   Page Layout, Alerts, Forms, Tables, Tabs
+   ============================================================================ */
+
+.content {
+  padding-block: 1.25rem;
+  padding-inline: 1.5rem;
+  max-inline-size: 1280px;
+  inline-size: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--mantine-color-bright);
+}
+
+.page-subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--mantine-color-secondary-text);
+  font-size: 0.85rem;
+}
+
+/* Mantine Alert / Pending Recovery Banner */
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding-block: 0.8rem;
+  padding-inline: 1rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-border);
+  background-color: var(--card);
+}
+
+.banner-warning {
+  border-inline-start: 4px solid var(--warning);
+}
+
+.banner-danger {
+  border-inline-start: 4px solid var(--destructive);
+}
+
+.banner-success {
+  border-inline-start: 4px solid var(--success);
+}
+
+.banner-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Standard Responsive Grids */
+.grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.875rem;
+}
+
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.875rem;
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.875rem;
+}
+
+/* Mantine Forms (align-items: start so errors never move neighbors; red asterisk for required) */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-inline-size: 0;
+}
+
+.m-label,
+.field label {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--mantine-color-text);
+}
+
+.m-asterisk {
+  color: var(--destructive);
+  font-weight: 600;
+}
+
+.input,
+.select {
+  inline-size: 100%;
+  block-size: 2.25rem;
+  padding-inline: 0.7rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-default);
+  color: var(--mantine-color-text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.input::placeholder {
+  color: var(--mantine-color-secondary-text);
+  opacity: 0.8;
+}
+
+.input:focus,
+.select:focus {
+  outline: none;
+  border-color: var(--sidebar-primary);
+  box-shadow: 0 0 0 2px oklch(0.457 0.24 277.023 / 22%);
+}
+
+/* Mantine Table */
+.table-wrap {
+  inline-size: 100%;
+  overflow-x: auto;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.table th,
+.table td {
+  padding-block: 0.55rem;
+  padding-inline: 0.65rem;
+  text-align: start;
+  border-block-end: 1px solid var(--mantine-color-border);
+  vertical-align: middle;
+}
+
+.table th {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mantine-color-secondary-text);
+  white-space: nowrap;
+}
+
+.table tbody tr:last-child td,
+.table tbody tr:last-child th {
+  border-block-end: none;
+}
+
+/* Mantine Tabs */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-block-end: 1px solid var(--mantine-color-border);
+}
+
+.tab {
+  padding-block: 0.5rem;
+  padding-inline: 0.85rem;
+  border-block-end: 2px solid transparent;
+  color: var(--mantine-color-secondary-text);
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.tab:hover {
+  color: var(--mantine-color-text);
+}
+
+.tab.active {
+  color: var(--sidebar-primary);
+  border-block-end-color: var(--sidebar-primary);
+  font-weight: 600;
+}
+
+.code-box {
+  background-color: var(--mantine-color-default);
+  border: 1px solid var(--mantine-color-border);
+  border-radius: var(--radius);
+  padding: 0.9rem;
+  overflow-x: auto;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  direction: ltr;
+  text-align: start;
+  margin: 0;
+}
+
+/* Auth Page */
+.auth-topbar {
+  position: fixed;
+  inset-block-start: 1rem;
+  inset-inline-end: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  z-index: 40;
+}
+
+.auth-shell {
+  min-block-size: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  gap: 1.25rem;
+}
+
+.auth-card {
+  inline-size: 100%;
+  max-inline-size: 400px;
+}
+
+/* Helpers */
+.muted {
+  color: var(--mantine-color-secondary-text);
+}
+
+.card-copy {
+  color: var(--mantine-color-secondary-text);
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block-start: auto;
+  padding-block-start: 0.5rem;
+}
+
+.note-sm {
+  color: var(--mantine-color-secondary-text);
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.stack-md {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.row-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.slug-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.6rem;
+  padding-inline: 0.85rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-border);
+  background-color: var(--mantine-color-default);
+}
+
+/* ============================================================================
+   Mantine RingProgress & Pure-SVG Security Charts
+   ============================================================================ */
+
+.posture-layout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+}
+
+.posture-gauge {
+  position: relative;
+  inline-size: 5.75rem;
+  block-size: 5.75rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.posture-svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.ring-track {
+  stroke: var(--mantine-color-border);
+}
+
+.ring-arc-strong {
+  stroke: var(--success);
+}
+
+.ring-arc-medium {
+  stroke: var(--sidebar-primary);
+}
+
+.ring-arc-low {
+  stroke: var(--destructive);
+}
+
+.posture-center {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Mantine RingProgress: value-only center label */
+.posture-score {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--mantine-color-bright);
+  line-height: 1;
+}
+
+.checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+}
+
+.checklist-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--mantine-color-text);
+  line-height: 1.3;
+}
+
+.chart-wrap {
+  inline-size: 100%;
+}
+
+.chart-svg {
+  inline-size: 100%;
+  block-size: auto;
+  display: block;
+}
+
+.chart-grid {
+  stroke: var(--mantine-color-border);
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+
+.chart-axis {
+  stroke: var(--mantine-color-border);
+  stroke-width: 1;
+}
+
+.chart-label {
+  fill: var(--mantine-color-secondary-text);
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.chart-bar-idle {
+  fill: var(--mantine-color-border);
+}
+
+.chart-bar-active {
+  fill: var(--sidebar-primary);
+}
+
+.chart-bar-peak {
+  fill: var(--destructive);
+}
+
+.hbar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.hbar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+
+.hbar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.hbar-svg {
+  inline-size: 100%;
+  block-size: 0.45rem;
+  display: block;
+}
+
+.hbar-track {
+  fill: var(--mantine-color-border);
+}
+
+.hbar-fill-danger {
+  fill: var(--destructive);
+}
+
+.seg-bar-svg {
+  inline-size: 100%;
+  block-size: 0.65rem;
+  display: block;
+}
+
+.seg-primary {
+  fill: var(--sidebar-primary);
+}
+
+.seg-danger {
+  fill: var(--destructive);
+}
+
+.seg-chart-1 {
+  fill: var(--chart-2);
+}
+
+.seg-chart-3 {
+  fill: var(--chart-3);
+}
+
+.surface-grid {
+  display: flex;
+  flex-direction: column;
+}
+
+.surface-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.42rem;
+  border-block-end: 1px solid var(--mantine-color-border);
+  font-size: 0.78rem;
+}
+
+.surface-item:last-child {
+  border-block-end: none;
+}
+
+.surface-key {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--mantine-color-secondary-text);
+}
+
+.surface-val {
+  color: var(--mantine-color-bright);
+  font-weight: 600;
+  text-align: end;
+}
+
+.legend-dot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.dot-primary {
+  background-color: var(--sidebar-primary);
+}
+
+.dot-danger {
+  background-color: var(--destructive);
+}
+
+.dot-chart-1 {
+  background-color: var(--chart-2);
+}
+
+.dot-chart-3 {
+  background-color: var(--chart-3);
+}
+
+/* ============================================================================
+   Single-Viewport Zero-Scroll Executive Bento Dashboard (`/`)
+   ============================================================================ */
+
+.content-bento {
+  max-inline-size: none;
+  padding-block: 0.75rem;
+  padding-inline: 1.25rem;
+  gap: 0.75rem;
+}
+
+.bento-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.bento-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--mantine-color-bright);
+}
+
+.bento-sub {
+  margin: 0.1rem 0 0;
+  color: var(--mantine-color-secondary-text);
+  font-size: 0.78rem;
+}
+
+.bento-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Mantine: controls in one row share one exact size (1.95rem = btn-sm) */
+.quickblock-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.quickblock-inline .input {
+  inline-size: 14.5rem;
+  block-size: 1.95rem;
+  padding-inline: 0.6rem;
+  font-size: 0.78rem;
+}
+
+.bento-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.bento-row-main {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr);
+  gap: 0.75rem;
+  min-block-size: 0;
+}
+
+.bento-row-bottom {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  min-block-size: 0;
+}
+
+.bento-card {
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--mantine-color-border);
+  border-radius: var(--radius);
+  padding-block: 0.85rem;
+  padding-inline: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.bento-scroll {
+  min-block-size: 0;
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+/* ============================================================================
+   Single-Viewport Live Traffic Logs Frame (`/logs`)
+   - Outer page locked to 100dvh (zero page scroll)
+   - Scroll strictly scoped inside `.logs-table-scroll` with sticky <thead>
+   - Custom themed scrollbar hidden by default, revealed smoothly on hover
+   - Sortable column headers + Mantine-style pinned pagination footer
+   ============================================================================ */
+
+.content-logs {
+  max-inline-size: none;
+  padding-block: 0.75rem;
+  padding-inline: 1.25rem;
+  gap: 0.65rem;
+}
+
+.logs-root {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-block-size: 0;
+  flex: 1;
+}
+
+.logs-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.logs-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.logs-card {
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--mantine-color-border);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+.logs-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-block: 0.65rem;
+  padding-inline: 0.9rem;
+  border-block-end: 1px solid var(--mantine-color-border);
+}
+
+.logs-toolbar .tabs {
+  margin-block-end: 0;
+  border-block-end: none;
+  padding-block-end: 0;
+}
+
+.logs-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.logs-filter-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.45rem;
+}
+
+.logs-filter-inline .field {
+  min-inline-size: 7.5rem;
+  flex: 1 1 8.5rem;
+  max-inline-size: 13rem;
+}
+
+.logs-filter-inline .input,
+.logs-filter-inline .select {
+  block-size: 1.95rem;
+  padding-inline: 0.55rem;
+  font-size: 0.78rem;
+}
+
+.logs-table-host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+/* Scroll ONLY inside the table body; scrollbar hidden until hovered */
+.logs-table-scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  scrollbar-gutter: stable;
+}
+
+.logs-table-scroll:hover {
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 48%, transparent) transparent;
+}
+
+.logs-table-scroll::-webkit-scrollbar {
+  inline-size: 7px;
+  block-size: 7px;
+}
+
+.logs-table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.logs-table-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.logs-table-scroll::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  transition: background-color 0.2s ease;
+}
+
+.logs-table-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
+}
+
+.logs-table-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: var(--sidebar-primary);
+}
+
+.logs-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.81rem;
+}
+
+.logs-table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background-color: var(--card);
+  border-block-end: 1px solid var(--mantine-color-border);
+  padding-block: 0.5rem;
+  padding-inline: 0.75rem;
+  text-align: start;
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--mantine-color-secondary-text);
+  white-space: nowrap;
+}
+
+.logs-table tbody td {
+  padding-block: 0.44rem;
+  padding-inline: 0.75rem;
+  border-block-end: 1px solid var(--mantine-color-border);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.logs-table tbody tr:last-child td {
+  border-block-end: none;
+}
+
+.logs-table tbody tr:hover td {
+  background-color: var(--mantine-color-default-hover);
+}
+
+/* Sortable Column Header Button */
+.th-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 600;
+  border-radius: calc(var(--radius) * 0.7);
+  padding-block: 0.14rem;
+  padding-inline: 0.28rem;
+  margin-inline-start: -0.28rem;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.th-sort-btn:hover {
+  color: var(--mantine-color-bright);
+  background-color: var(--mantine-color-default-hover);
+}
+
+.th-sort-btn.active {
+  color: var(--sidebar-primary);
+}
+
+.th-sort-icon {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.55;
+}
+
+.th-sort-btn.active .th-sort-icon,
+.th-sort-btn:hover .th-sort-icon {
+  opacity: 1;
+}
+
+/* Pinned Mantine Pagination Footer */
+.logs-pagination {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding-block: 0.55rem;
+  padding-inline: 0.9rem;
+  border-block-start: 1px solid var(--mantine-color-border);
+  background-color: var(--card);
+}
+
+.pg-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.76rem;
+  color: var(--mantine-color-secondary-text);
+}
+
+.pg-size-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.pg-size-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.75rem;
+  block-size: 1.65rem;
+  padding-inline: 0.4rem;
+  border-radius: calc(var(--radius) * 0.8);
+  border: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-default);
+  color: var(--mantine-color-secondary-text);
+  font-size: 0.74rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.pg-size-btn:hover {
+  background-color: var(--mantine-color-default-hover);
+  color: var(--mantine-color-bright);
+}
+
+.pg-size-btn.active {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+
+.pg-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.pg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.85rem;
+  block-size: 1.85rem;
+  padding-inline: 0.45rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--mantine-color-default-border);
+  background-color: var(--mantine-color-default);
+  color: var(--mantine-color-text);
+  font-size: 0.76rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.pg-btn:hover:not(.disabled):not(.active) {
+  background-color: var(--mantine-color-default-hover);
+  color: var(--mantine-color-bright);
+}
+
+.pg-btn.active {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.pg-btn.disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.pg-ellipsis {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.4rem;
+  font-size: 0.78rem;
+  color: var(--mantine-color-secondary-text);
+}
+
+@media (min-width: 960px) {
+  .app-shell.viewport-locked {
+    block-size: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-shell.viewport-locked .sidebar {
+    block-size: 100dvh;
+    overflow-y: auto;
+  }
+
+  .app-shell.viewport-locked .main-column {
+    block-size: 100dvh;
+    overflow: hidden;
+  }
+
+  .app-shell.viewport-locked .content-bento {
+    flex: 1;
+    min-block-size: 0;
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1.12fr) minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  .app-shell.viewport-locked .content-logs {
+    flex: 1;
+    min-block-size: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .app-shell.viewport-locked .bento-card .chart-wrap {
+    flex: 1;
+    min-block-size: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  .app-shell.viewport-locked .bento-card .chart-svg {
+    max-block-size: 100%;
+  }
+}
+
+@media (max-width: 1199px) {
+  .bento-kpis,
+  .logs-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bento-row-main,
+  .bento-row-bottom {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 1024px) {
+  .grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    border-inline-end: none;
+    border-block-end: 1px solid var(--mantine-color-border);
+  }
+  .grid-4,
+  .grid-3,
+  .grid-2,
+  .bento-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .content,
+  .content-bento {
+    padding-inline: 0.9rem;
+    padding-block: 0.9rem;
+  }
+  .posture-layout {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .quickblock-inline {
+    inline-size: 100%;
+  }
+  .quickblock-inline .input {
+    inline-size: 100%;
+    flex: 1;
+  }
+}

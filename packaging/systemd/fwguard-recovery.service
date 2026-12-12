@@ -1,0 +1,26 @@
+[Unit]
+Description=FWGuard Independent Rollback Watchdog
+Documentation=https://github.com/ifekri/FWGuard
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/fwguard/fwguard-recovery --dir /var/lib/fwguard/recovery check
+User=root
+Group=root
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=no
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/fwguard/recovery
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_DAC_OVERRIDE
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+MemoryDenyWriteExecute=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

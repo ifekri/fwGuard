@@ -1,0 +1,40 @@
+name: Bug Report
+description: Report a bug, safety regression, or compatibility issue in FWGuard
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Description
+      description: Clear summary of what happened vs. what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to Reproduce
+      description: Exact commands, policy snippet (redacted), or input that triggers the issue.
+      placeholder: |
+        1. Run `fwguard doctor --json`
+        2. Run `fwguard profile preview ssh-shield`
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Host Environment
+      description: Output of `fwguard doctor --json` (redact private IPs if needed), Linux distro, kernel, and nftables version.
+      placeholder: |
+        - OS: Ubuntu 24.04 LTS
+        - Kernel: 6.8.0
+        - nftables: v1.0.9
+        - Commit / version: 0.1.0-alpha
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Output
+      description: Relevant CLI output or `journalctl -u fwguardd -u fwguard-recovery` snippets.
+      render: text
