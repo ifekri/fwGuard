@@ -11,7 +11,7 @@ use fw_policy::presets::PresetId;
 use serde_json::Value;
 
 use crate::charts::{
-    render_attack_activity_chart, render_posture_ring, render_surface_breakdown_chart,
+    render_attack_telemetry, render_posture_ring, render_surface_breakdown_chart,
     render_top_attackers_chart, PostureSummary,
 };
 use crate::flags::ip_with_flag;
@@ -20,6 +20,13 @@ use crate::i18n::{I18n, Locale};
 use crate::icons::svg;
 use crate::templates::{escape_html, tech};
 use crate::ui::{self, Tone};
+
+fn compact_utc(raw: &str) -> String {
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(raw) {
+        return dt.with_timezone(&Utc).format("%m-%d %H:%MZ").to_string();
+    }
+    raw.to_owned()
+}
 
 /// 1) Overview Dashboard (`GET /`)
 #[allow(clippy::too_many_arguments)]
@@ -60,7 +67,7 @@ pub fn render_overview(
         },
     );
 
-    // 1) Security Posture Score Ring + Live Checklist (Mantine RingProgress + solid status ThemeIcons)
+    // 1) Security Posture Score + Host Health Summary (Hero Right 4 cols)
     let posture = PostureSummary::evaluate(status, tls_enabled);
     let posture_ring = render_posture_ring(posture.score);
     let (grade_key, grade_tone) = if posture.score >= 80 {
@@ -71,6 +78,15 @@ pub fn render_overview(
         ("overview-posture-grade-low", Tone::Danger)
     };
     let grade_badge = ui::badge_outline(&i18n.t(loc, grade_key), grade_tone);
+    let passed_str = posture.passed_checks().to_string();
+    let checks_fraction = ui::badge_dot(
+        &i18n.t_args(
+            loc,
+            "overview-posture-checks-passed",
+            &[("passed", &passed_str), ("total", "5")],
+        ),
+        grade_tone,
+    );
     let check_row = |ok: bool, key: &str| {
         format!(
             r#"<li class="checklist-item">{}<span>{}</span></li>"#,
@@ -93,10 +109,32 @@ pub fn render_overview(
     ]
     .join("");
 
-    // 2) 24-Hour Attack Telemetry Bar Chart (SVG)
-    let (activity_svg, total_24h, peak_hour) =
-        render_attack_activity_chart(events, traffic_entries, Utc::now());
-    let activity_note = if total_24h == 0 {
+    // 2) 24-Hour Dual-Series Attack & Firewall Telemetry (Hero Left 8 cols)
+    let telemetry = render_attack_telemetry(events, traffic_entries, Utc::now());
+    let avg_per_hr = format!("{:.1}/h", (telemetry.total as f64) / 24.0);
+    let telemetry_strip = format!(
+        r#"<div class="telemetry-strip">
+  <div class="telemetry-stat">
+    <span class="telemetry-key"><span class="legend-dot dot-chart-ssh"></span><span>{lbl_ssh}</span></span>
+    <span class="telemetry-val">{val_ssh}</span>
+  </div>
+  <div class="telemetry-stat">
+    <span class="telemetry-key"><span class="legend-dot dot-chart-fw"></span><span>{lbl_fw}</span></span>
+    <span class="telemetry-val">{val_fw}</span>
+  </div>
+  <div class="telemetry-stat">
+    <span class="telemetry-key"><span class="legend-swatch-avg"></span><span>{lbl_avg}</span></span>
+    <span class="telemetry-val">{val_avg}</span>
+  </div>
+</div>"#,
+        lbl_ssh = escape_html(&i18n.t(loc, "overview-chart-metric-ssh")),
+        val_ssh = tech(&telemetry.ssh_total.to_string()),
+        lbl_fw = escape_html(&i18n.t(loc, "overview-chart-metric-fw")),
+        val_fw = tech(&telemetry.fw_total.to_string()),
+        lbl_avg = escape_html(&i18n.t(loc, "overview-chart-metric-avg")),
+        val_avg = tech(&avg_per_hr),
+    );
+    let activity_note = if telemetry.total == 0 {
         format!(
             r#"<p class="note-sm">{}</p>"#,
             escape_html(&i18n.t(loc, "overview-chart-activity-empty"))
@@ -105,16 +143,18 @@ pub fn render_overview(
         String::new()
     };
 
-    // 3) Top Attacking Sources Horizontal Bar Chart (SVG + Country Flags)
+    // 3) Top Attacking Sources Horizontal Bar Chart (SVG + Country Flags + Status)
     let top_attackers_html = render_top_attackers_chart(
         events,
         traffic_entries,
         active_bans,
         loc,
         &i18n.t(loc, "overview-chart-attackers-empty"),
+        &i18n.t(loc, "overview-attacker-status-banned"),
+        &i18n.t(loc, "overview-attacker-status-watch"),
     );
 
-    // 4) Firewall Surface Breakdown Segmented Bar Chart (SVG)
+    // 4) Firewall Surface Breakdown Donut + Segmented Strip (SVG)
     let lbl_listeners = i18n.t(loc, "overview-surface-listeners");
     let lbl_rules = i18n.t(loc, "overview-surface-rules");
     let lbl_bans = i18n.t(loc, "overview-surface-bans");
@@ -125,6 +165,7 @@ pub fn render_overview(
         bans_count as usize,
         ip_entries_count as usize,
         [&lbl_listeners, &lbl_rules, &lbl_bans, &lbl_entries],
+        &i18n.t(loc, "overview-surface-total"),
     );
 
     let os_name = status["host"]["os"]["pretty_name"].as_str().unwrap_or("-");
@@ -162,28 +203,37 @@ pub fn render_overview(
     } else {
         tech(&ssh_ports.join(", "))
     };
+    let detector_profile = status["detector_profile"].as_str().unwrap_or("balanced");
+    let profile_pill = ui::badge_dot_html(
+        &format!(
+            "{}: {}",
+            escape_html(&i18n.t(loc, "overview-posture-profile")),
+            tech(detector_profile),
+        ),
+        Tone::Primary,
+    );
 
     let bans_body = if active_bans.is_empty() {
         ui::empty_state("ban", &i18n.t(loc, "overview-recent-bans-empty"))
     } else {
         let rows = active_bans
             .iter()
-            .take(6)
+            .take(5)
             .map(|ban| {
                 let ip = ban["source_ip"].as_str().unwrap_or("-");
                 let reason = i18n.block_reason(loc, ban["reason_code"].as_str().unwrap_or(""));
-                let exp = ban["expires_at_utc"].as_str().unwrap_or("-");
+                let exp = compact_utc(ban["expires_at_utc"].as_str().unwrap_or("-"));
                 format!(
                     r#"<tr><td>{}</td><td>{}</td><td>{}</td></tr>"#,
                     ip_with_flag(ip, loc),
-                    escape_html(&reason),
-                    tech(exp),
+                    ui::badge_outline(&reason, Tone::Danger),
+                    tech(&exp),
                 )
             })
             .collect::<Vec<_>>()
             .join("");
         format!(
-            r#"<div class="table-wrap"><table class="table"><thead><tr><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>{rows}</tbody></table></div>"#,
+            r#"<div class="table-wrap"><table class="table table-compact"><thead><tr><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>{rows}</tbody></table></div>"#,
             escape_html(&i18n.t(loc, "ips-col-address")),
             escape_html(&i18n.t(loc, "ips-col-reason")),
             escape_html(&i18n.t(loc, "ips-col-expires")),
@@ -246,7 +296,7 @@ pub fn render_overview(
         &format!(
             "{}: {}",
             escape_html(&i18n.t(loc, "overview-chart-total")),
-            tech(&total_24h.to_string())
+            tech(&telemetry.total.to_string())
         ),
         Tone::Primary,
     );
@@ -254,21 +304,38 @@ pub fn render_overview(
         &format!(
             "{}: {}",
             escape_html(&i18n.t(loc, "overview-chart-peak")),
-            tech(&peak_hour.to_string())
+            tech(&telemetry.peak.to_string())
         ),
-        if peak_hour > 0 {
+        if telemetry.peak > 0 {
             Tone::Danger
         } else {
             Tone::Neutral
         },
     );
-    let health_list = format!(
-        r#"<div class="m-datalist">{}{}{}{}</div>"#,
-        ui::data_row(&i18n.t(loc, "overview-health-os"), &escape_html(os_name)),
-        ui::data_row(&i18n.t(loc, "overview-health-nft"), &tech(&nft_ver)),
-        ui::data_row(&i18n.t(loc, "overview-health-owners"), &owners_html),
-        ui::data_row(&i18n.t(loc, "overview-health-ssh"), &ssh_html),
+    let legend_html = format!(
+        r#"<div class="chart-legend">
+  <span class="chart-legend-item"><span class="legend-dot dot-chart-ssh"></span><span>{leg_ssh}</span></span>
+  <span class="chart-legend-item"><span class="legend-dot dot-chart-fw"></span><span>{leg_fw}</span></span>
+  <span class="chart-legend-item"><span class="legend-swatch-avg"></span><span>{leg_avg}</span></span>
+</div>"#,
+        leg_ssh = escape_html(&i18n.t(loc, "overview-chart-legend-ssh")),
+        leg_fw = escape_html(&i18n.t(loc, "overview-chart-legend-fw")),
+        leg_avg = escape_html(&i18n.t(loc, "overview-chart-legend-avg")),
     );
+    let diag_cell = |key: &str, val_html: &str| {
+        format!(
+            r#"<div class="host-diag-cell"><span class="host-diag-key">{}</span><span class="host-diag-val">{val_html}</span></div>"#,
+            escape_html(key),
+        )
+    };
+    let host_diag_grid = format!(
+        r#"<div class="host-diag-grid">{}{}{}{}</div>"#,
+        diag_cell(&i18n.t(loc, "overview-health-os"), &escape_html(os_name)),
+        diag_cell(&i18n.t(loc, "overview-health-nft"), &tech(&nft_ver)),
+        diag_cell(&i18n.t(loc, "overview-health-owners"), &owners_html),
+        diag_cell(&i18n.t(loc, "overview-health-ssh"), &ssh_html),
+    );
+    let activity_svg = telemetry.svg;
 
     format!(
         r#"<div class="bento-topbar">
@@ -298,31 +365,42 @@ pub fn render_overview(
 </section>
 
 <section class="bento-row-main">
-  <article class="bento-card">
-    <div class="card-header">
-      <h2 class="card-title">{shield_icon}<span>{p_title}</span></h2>
-      {grade_badge}
-    </div>
-    <div class="bento-scroll">
-      <div class="posture-layout">
-        {posture_ring}
-        <ul class="checklist">{posture_checks}</ul>
-      </div>
-    </div>
-  </article>
-
-  <article class="bento-card">
+  <article class="bento-card bento-card-telemetry">
     <div class="card-header">
       <h2 class="card-title">{chart_icon}<span>{act_title}</span></h2>
       <div class="row-wrap">
+        {legend_html}
         {total_pill}
         {peak_pill}
       </div>
     </div>
     {activity_svg}
+    {telemetry_strip}
     {activity_note}
   </article>
 
+  <article class="bento-card bento-card-posture">
+    <div class="card-header">
+      <h2 class="card-title">{shield_icon}<span>{p_title}</span></h2>
+      {grade_badge}
+    </div>
+    <div class="posture-layout">
+      <div class="posture-gauge-col">
+        {posture_ring}
+        {checks_fraction}
+      </div>
+      <ul class="checklist">{posture_checks}</ul>
+    </div>
+    <hr class="m-divider">
+    {host_diag_grid}
+    <div class="posture-footer">
+      {profile_pill}
+      <a class="btn btn-sm" href="/doctor">{doc_icon}<span>{nav_doc}</span></a>
+    </div>
+  </article>
+</section>
+
+<section class="bento-row-bottom">
   <article class="bento-card">
     <div class="card-header">
       <h2 class="card-title">{net_icon}<span>{surf_title}</span></h2>
@@ -332,9 +410,7 @@ pub fn render_overview(
       {surface_html}
     </div>
   </article>
-</section>
 
-<section class="bento-row-bottom">
   <article class="bento-card">
     <div class="card-header">
       <h2 class="card-title">{alert_icon}<span>{atk_title}</span></h2>
@@ -352,16 +428,6 @@ pub fn render_overview(
     </div>
     <div class="bento-scroll">
       {bans_body}
-    </div>
-  </article>
-
-  <article class="bento-card">
-    <div class="card-header">
-      <h2 class="card-title">{doc_icon}<span>{health_title}</span></h2>
-      <a class="btn btn-sm" href="/doctor">{nav_doc}</a>
-    </div>
-    <div class="bento-scroll">
-      {health_list}
     </div>
   </article>
 </section>"#,
@@ -386,7 +452,6 @@ pub fn render_overview(
         recent_title = escape_html(&i18n.t(loc, "overview-recent-bans-title")),
         nav_ips = escape_html(&i18n.t(loc, "nav-ips")),
         doc_icon = svg("stethoscope"),
-        health_title = escape_html(&i18n.t(loc, "overview-health-title")),
         nav_doc = escape_html(&i18n.t(loc, "nav-doctor")),
     )
 }

@@ -313,6 +313,10 @@ async fn all_nine_pages_render_in_en_with_bento_header_dropdown_and_live_slug_ch
     assert!(home_html.contains(r#"class="hdr-icon-btn""#));
     assert!(home_html.contains(r#"class="posture-svg""#));
     assert!(home_html.contains(r#"class="chart-svg""#));
+    assert!(home_html.contains(r#"class="chart-legend""#));
+    assert!(home_html.contains(r#"class="telemetry-strip""#));
+    assert!(home_html.contains(r#"class="host-diag-grid""#));
+    assert!(home_html.contains(r#"class="donut-svg""#));
     assert!(home_html.contains(r#"class="hbar-svg""#));
     assert!(home_html.contains(r#"class="seg-bar-svg""#));
     assert!(home_html.contains(r#"class="quickblock-inline""#));
