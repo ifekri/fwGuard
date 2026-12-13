@@ -16,7 +16,10 @@ pub mod paths;
 pub mod uninstall;
 pub mod update;
 
-pub use install::{execute_install, plan_install, InstallContext, InstallOptions, InstallReport};
+pub use install::{
+    execute_install, inspect_web_access_report, plan_install, run_web_setup_and_report,
+    InstallContext, InstallOptions, InstallReport, WebAccessReport,
+};
 pub use paths::InstallPaths;
 pub use uninstall::{
     execute_uninstall, plan_uninstall, UninstallOptions, UninstallPolicyAction, UninstallReport,

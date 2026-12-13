@@ -519,12 +519,14 @@ impl DaemonState {
         let host = discover_now(ctx)?;
         let ssh_ports: Vec<u16> = host.ssh.config.ports.iter().copied().collect();
         let protected_peers = extract_ssh_peers(&host);
+        let web_console_ports = fw_platform::public_web_console_ports(&host);
         let candidate = build_preset(
             preset_id,
             &PresetContext {
                 ssh_ports,
                 protected_peers,
                 restrict_ssh_to_protected_peers: restrict,
+                web_console_ports,
             },
         )?;
         self.apply_document(

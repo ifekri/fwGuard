@@ -1,17 +1,16 @@
 [Unit]
-Description=FWGuard Unprivileged Local Web Console (Loopback Only)
-Documentation=https://github.com/ifekri/FWGuard
+Description=FWGuard Unprivileged Web Management Console (TLS 1.3)
+Documentation=https://github.com/ifekri/fwGuard
 After=fwguardd.service
 Requires=fwguardd.service
 
 [Service]
 Type=simple
-# Default binding is strictly loopback-only (`127.0.0.1:8448`).
-# Access via SSH port forwarding (`ssh -L 8448:127.0.0.1:8448 user@server`) or
-# configure a systemd drop-in override (`systemctl edit fwguard-web.service`) to
-# pass `--bind 0.0.0.0:8448 --allow-public-bind --tls-auto /var/lib/fwguard-web/tls`
-# (or `--tls-cert` / `--tls-key`).
-ExecStart=/usr/lib/fwguard/fwguard-web --auth-file /var/lib/fwguard-web/users.json serve --bind 127.0.0.1:8448 --socket /run/fwguard/control.sock
+# Default binding serves HTTPS (TLS 1.3) behind a per-install random 8-character
+# stealth login path (`fwguard web url`). Use `fwguard install --web-loopback`
+# or a systemd drop-in override (`systemctl edit fwguard-web.service`) to restrict
+# binding strictly to `127.0.0.1:8448` for SSH-tunnel-only access.
+ExecStart=/usr/lib/fwguard/fwguard-web --auth-file /var/lib/fwguard-web/users.json serve --bind 0.0.0.0:8448 --allow-public-bind --tls-auto /var/lib/fwguard-web/tls --socket /run/fwguard/control.sock
 User=fwguard-web
 Group=fwguard
 StateDirectory=fwguard-web

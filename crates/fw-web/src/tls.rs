@@ -22,14 +22,25 @@ pub struct TlsMaterial {
 /// valid for `localhost`, `127.0.0.1`, `::1`, plus every user-supplied SAN
 /// (public IP or hostname).
 pub fn ensure_auto_tls(tls_dir: &Path, extra_sans: &[String]) -> Result<TlsMaterial, FwError> {
+    ensure_auto_tls_with_status(tls_dir, extra_sans).map(|(mat, _)| mat)
+}
+
+/// Same as [`ensure_auto_tls`], also returning `true` if a new certificate pair was created.
+pub fn ensure_auto_tls_with_status(
+    tls_dir: &Path,
+    extra_sans: &[String],
+) -> Result<(TlsMaterial, bool), FwError> {
     let cert_path = tls_dir.join("cert.pem");
     let key_path = tls_dir.join("key.pem");
 
     if cert_path.exists() && key_path.exists() {
-        return Ok(TlsMaterial {
-            cert_path,
-            key_path,
-        });
+        return Ok((
+            TlsMaterial {
+                cert_path,
+                key_path,
+            },
+            false,
+        ));
     }
 
     fs::create_dir_all(tls_dir).map_err(|_| {
@@ -87,8 +98,11 @@ pub fn ensure_auto_tls(tls_dir: &Path, extra_sans: &[String]) -> Result<TlsMater
         let _ = fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600));
     }
 
-    Ok(TlsMaterial {
-        cert_path,
-        key_path,
-    })
+    Ok((
+        TlsMaterial {
+            cert_path,
+            key_path,
+        },
+        true,
+    ))
 }

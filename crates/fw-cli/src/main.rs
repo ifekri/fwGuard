@@ -92,6 +92,12 @@ enum Command {
         /// Disable automatic background updates during installation.
         #[arg(long, conflicts_with = "auto_update")]
         no_auto_update: bool,
+        /// Restrict the Web Console strictly to 127.0.0.1:8448 (SSH tunnel only).
+        #[arg(long, conflicts_with = "no_web")]
+        web_loopback: bool,
+        /// Do not provision or enable fwguard-web during installation.
+        #[arg(long, conflicts_with = "web_loopback")]
+        no_web: bool,
     },
     /// Safely uninstall FWGuard (refuses removal during pending recovery transactions).
     Uninstall {
@@ -115,6 +121,30 @@ enum Command {
     Update {
         #[command(subcommand)]
         command: UpdateCommand,
+    },
+    /// Inspect or initialize the FWGuard HTTPS Web Console URL and credentials.
+    Web {
+        #[command(subcommand)]
+        command: WebCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum WebCommand {
+    /// Print the host-specific clickable Web Console URL and SSH tunnel command.
+    Url {
+        /// Optional staging root prefix matching `--root` passed to install.
+        #[arg(long)]
+        root: Option<PathBuf>,
+    },
+    /// Provision secret 8-char login path, TLS certificate, and initial admin if absent.
+    Setup {
+        /// Skip auto-generating self-signed TLS files (for loopback-only configs).
+        #[arg(long)]
+        skip_tls: bool,
+        /// Optional staging root prefix matching `--root` passed to install.
+        #[arg(long)]
+        root: Option<PathBuf>,
     },
 }
 
@@ -508,6 +538,8 @@ fn run(cli: &Cli) -> Result<commands::CommandOutput, FwError> {
             no_start,
             auto_update,
             no_auto_update,
+            web_loopback,
+            no_web,
         } => {
             let auto_opt = if *auto_update {
                 Some(true)
@@ -525,6 +557,8 @@ fn run(cli: &Cli) -> Result<commands::CommandOutput, FwError> {
                 *plan,
                 *no_start,
                 auto_opt,
+                !*no_web,
+                *web_loopback,
                 cli.json,
                 now,
             )
@@ -598,6 +632,14 @@ fn run(cli: &Cli) -> Result<commands::CommandOutput, FwError> {
                 cli.json,
                 now,
             ),
+        },
+        Command::Web { command } => match command {
+            WebCommand::Url { root } => {
+                commands::web_url(&runner, &probe, root.as_deref(), cli.json, now)
+            }
+            WebCommand::Setup { skip_tls, root } => {
+                commands::web_setup(&runner, &probe, root.as_deref(), *skip_tls, cli.json, now)
+            }
         },
     }
 }

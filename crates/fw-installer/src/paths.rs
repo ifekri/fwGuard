@@ -77,6 +77,62 @@ impl InstallPaths {
     pub fn github_token_file(&self) -> PathBuf {
         self.etc_dir.join("github-token")
     }
+
+    /// Persistent web panel config storing the random 8-char login path (`/var/lib/fwguard-web/config.json`).
+    pub fn web_config_file(&self) -> PathBuf {
+        self.web_state_dir.join("config.json")
+    }
+
+    /// Persistent Argon2id enrolled web administrator credentials (`/var/lib/fwguard-web/users.json`).
+    pub fn web_auth_file(&self) -> PathBuf {
+        self.web_state_dir.join("users.json")
+    }
+
+    /// Auto-generated TLS 1.3 certificate directory (`/var/lib/fwguard-web/tls`).
+    pub fn web_tls_dir(&self) -> PathBuf {
+        self.web_state_dir.join("tls")
+    }
+
+    /// Systemd drop-in path when `--web-loopback` restricts `fwguard-web` to `127.0.0.1`.
+    pub fn web_loopback_dropin_file(&self) -> PathBuf {
+        self.systemd_dir
+            .join("fwguard-web.service.d")
+            .join("10-loopback.conf")
+    }
+}
+
+/// Read an existing 8-character secret login slug from `paths.web_config_file()`, if accessible.
+pub fn read_web_login_slug(paths: &InstallPaths) -> Option<String> {
+    let bytes = fs::read(paths.web_config_file()).ok()?;
+    let val: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let slug = val.get("login_slug")?.as_str()?.trim();
+    if slug.len() == 8 && slug.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        Some(slug.to_owned())
+    } else {
+        None
+    }
+}
+
+/// Reconcile ownership of all provisioned `fwguard-web` state files to `uid:gid` on Unix.
+#[cfg(unix)]
+pub fn chown_web_tree(web_state_dir: &Path, uid: u32, gid: u32) {
+    let _ = std::os::unix::fs::chown(web_state_dir, Some(uid), Some(gid));
+    for name in ["users.json", "config.json"] {
+        let p = web_state_dir.join(name);
+        if p.exists() {
+            let _ = std::os::unix::fs::chown(&p, Some(uid), Some(gid));
+        }
+    }
+    let tls_dir = web_state_dir.join("tls");
+    if tls_dir.is_dir() {
+        let _ = std::os::unix::fs::chown(&tls_dir, Some(uid), Some(gid));
+        for name in ["cert.pem", "key.pem"] {
+            let p = tls_dir.join(name);
+            if p.exists() {
+                let _ = std::os::unix::fs::chown(&p, Some(uid), Some(gid));
+            }
+        }
+    }
 }
 
 /// Ensure `path` is a real non-symlink directory, creating it if absent and applying `mode` on Unix.

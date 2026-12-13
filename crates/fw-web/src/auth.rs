@@ -152,6 +152,27 @@ impl AuthStore {
         !self.users.lock().unwrap().is_empty()
     }
 
+    /// Generate a cryptographically random password (`len >= 10`) using unambiguous ASCII characters.
+    pub fn generate_initial_password(len: usize) -> String {
+        const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        let target_len = len.clamp(12, 64);
+        let max_multiple = (256 / ALPHABET.len()) * ALPHABET.len();
+        let mut out = String::with_capacity(target_len);
+        let mut buf = [0u8; 32];
+        while out.len() < target_len {
+            OsRng.fill_bytes(&mut buf);
+            for &b in &buf {
+                if usize::from(b) < max_multiple {
+                    out.push(ALPHABET[usize::from(b) % ALPHABET.len()] as char);
+                    if out.len() == target_len {
+                        break;
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// Enroll or update an administrator with an Argon2id password hash.
     pub fn enroll(&self, username: &str, password: &str) -> Result<(), FwError> {
         let username = username.trim();

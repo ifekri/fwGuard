@@ -145,6 +145,8 @@ pub struct PresetContext {
     pub protected_peers: Vec<IpNetValue>,
     /// When true, SSH is allowed ONLY from `protected_peers` (requires non-empty `protected_peers`).
     pub restrict_ssh_to_protected_peers: bool,
+    /// Non-loopback TCP ports bound by `fwguard-web` so enforcing profiles keep the Web UI reachable.
+    pub web_console_ports: Vec<u16>,
 }
 
 impl PresetContext {
@@ -280,6 +282,35 @@ pub fn build_preset(id: PresetId, ctx: &PresetContext) -> Result<PolicyDocument,
         }
     }
 
+    if !ctx.web_console_ports.is_empty() {
+        let mut web_ports = ctx.web_console_ports.clone();
+        web_ports.retain(|p| *p > 0);
+        web_ports.sort_unstable();
+        web_ports.dedup();
+        if !web_ports.is_empty() {
+            let mut ranges = Vec::with_capacity(web_ports.len());
+            for port in web_ports {
+                ranges.push(PortRange::new(port, port)?);
+            }
+            rules.push(PolicyRule {
+                id: preset_rule_id(id, "web-console"),
+                enabled: true,
+                direction: Direction::Input,
+                family: AddressSelection::Both,
+                interface: None,
+                src: Vec::new(),
+                dst: Vec::new(),
+                protocol: Protocol::Tcp,
+                dst_ports: PortSet::from_ranges(ranges)?,
+                src_ports: PortSet::default(),
+                action: Action::Accept,
+                priority: PriorityTier::ProtectedManagement,
+                comment: RedactedString::comment("FWGuard HTTPS Web Console"),
+                protected: true,
+            });
+        }
+    }
+
     let doc = PolicyDocument {
         schema_version: POLICY_SCHEMA_VERSION,
         mode: PolicyMode::Enforcing,
@@ -360,6 +391,7 @@ mod tests {
             ssh_ports: vec![9631],
             protected_peers: vec![parse_cidr("213.134.12.26").expect("ip")],
             restrict_ssh_to_protected_peers: false,
+            ..PresetContext::default()
         };
         for id in PresetId::ALL {
             let first = build_preset(id, &ctx).expect("first");
@@ -378,6 +410,7 @@ mod tests {
             ssh_ports: vec![9631],
             protected_peers: vec![parse_cidr("213.134.12.26").expect("ip")],
             restrict_ssh_to_protected_peers: false,
+            ..PresetContext::default()
         };
         let doc = build_preset(PresetId::SshShield, &ctx).expect("build");
         assert_eq!(doc.default_input, DefaultInput::Drop);
@@ -397,6 +430,7 @@ mod tests {
             ssh_ports: vec![22],
             protected_peers: vec![],
             restrict_ssh_to_protected_peers: true,
+            ..PresetContext::default()
         };
         assert!(build_preset(PresetId::SshShield, &ctx).is_err());
     }
@@ -411,5 +445,19 @@ mod tests {
             .rules
             .iter()
             .any(|r| r.protocol == Protocol::Udp && r.dst_ports.contains(443)));
+    }
+
+    #[test]
+    fn enforcing_presets_preserve_active_public_web_console_port() {
+        let ctx = PresetContext {
+            ssh_ports: vec![9631],
+            web_console_ports: vec![8448],
+            ..PresetContext::default()
+        };
+        let doc = build_preset(PresetId::SshShield, &ctx).expect("ssh shield with web");
+        assert!(doc
+            .rules
+            .iter()
+            .any(|r| { r.protocol == Protocol::Tcp && r.dst_ports.contains(8448) && r.protected }));
     }
 }

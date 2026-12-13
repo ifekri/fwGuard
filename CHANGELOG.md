@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-13
+
+### Added & Improved
+- **Turnkey Web Console provisioning & host-specific clickable URL (`fwguard install`, `.deb postinst`, `fwguard web url|setup`, `fwguard-web enroll`):** Automatically provisions the random 8-character stealth login path, generates a CSPRNG 16-character initial admin password (hashed with Argon2id; preserved on upgrades), creates an ECDSA TLS 1.3 certificate with discovered host IP/hostname SANs, starts `fwguard-web.service` on `0.0.0.0:8448`, and prints the exact clickable `https://<SERVER_IP>:8448/<slug>` URL in the terminal. Pass `--web-loopback` or `--no-web` during install if preferred.
+- **Public Web Console port protection in enforcing profiles:** Enforcing presets (`ssh-shield`, `web-server`, `web-tls-only`, `mail-server`) preserve active non-loopback `fwguard-web` TCP ports (e.g., `8448`) so applying profiles from the Web UI cannot sever the operator's active browser session.
+- **Safer upgrades & rootless `--plan`:** Non-root `fwguard install --plan` tolerates protected `/etc/fwguard` and `/var/lib/fwguard/recovery` directories gracefully, and `fwguard install`/`.deb postinst` automatically cleans up legacy `/usr/local/bin/fwguard -> /usr/lib/fwguard/fwguard` symlinks shadowing `/usr/bin/fwguard`.
+
 ## [0.1.1] - 2026-12-13
 
 ### Fixed & Improved

@@ -2,13 +2,19 @@
 //! and per-install unique 8-character secret admin login path.
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use chrono::{SecondsFormat, Utc};
 use clap::{Parser, Subcommand};
-use fw_web::tls::ensure_auto_tls;
+use fw_platform::{
+    build_web_access_urls, discover, inspect_web_service_binding, rank_reachable_host_ips,
+    DiscoveryContext, RealCommandRunner, RealProbeSource, WebAccessUrls,
+};
+use fw_web::tls::{ensure_auto_tls, ensure_auto_tls_with_status};
 use fw_web::{AuthStore, I18n, PreviewBackend, UnixDaemonBackend, WebBackend, WebConfig, WebState};
+use serde_json::json;
 
 const DEFAULT_BIND: &str = "127.0.0.1:8448";
 const DEFAULT_AUTH_FILE: &str = "/var/lib/fwguard-web/users.json";
@@ -34,6 +40,21 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Ensure secret 8-char login path, TLS certificate, and initial admin user exist cleanly.
+    Setup {
+        /// Initial admin username created ONLY when no credential file/user exists yet.
+        #[arg(long, default_value = "admin")]
+        username: String,
+        /// Directory for auto-generated ECDSA TLS certificate & 0600 private key.
+        #[arg(long, default_value = "/var/lib/fwguard-web/tls")]
+        tls_dir: PathBuf,
+        /// Skip auto-generating TLS certificate files (for loopback-only setups).
+        #[arg(long)]
+        skip_tls: bool,
+        /// Emit machine-readable JSON output for `fwguard install`.
+        #[arg(long)]
+        json: bool,
+    },
     /// Enroll or update a local web administrator account (Argon2id) and print the unique 8-char login path.
     Enroll {
         /// Administrator username.
@@ -104,6 +125,56 @@ async fn run(cli: Cli) -> Result<(), String> {
     let config_path = resolve_config_path(&cli);
 
     match cli.command {
+        Command::Setup {
+            username,
+            tls_dir,
+            skip_tls,
+            json,
+        } => {
+            let outcome = run_setup(&cli.auth_file, &config_path, &username, &tls_dir, skip_tls)?;
+            let (urls, _) = discover_host_urls(&outcome.login_slug);
+            if json {
+                let payload = json!({
+                    "login_slug": outcome.login_slug,
+                    "slug_created": outcome.slug_created,
+                    "created_initial_admin": outcome.created_initial_admin,
+                    "initial_username": outcome.initial_username,
+                    "initial_password": outcome.initial_password,
+                    "tls_generated": outcome.tls_generated,
+                    "primary_url": urls.primary_url,
+                    "alternate_urls": urls.alternate_urls,
+                    "ssh_tunnel_command": urls.ssh_tunnel_command,
+                    "bind_mode": if urls.binding.public_bind { "https_tls13" } else { "loopback" },
+                });
+                println!("{payload}");
+            } else {
+                println!("============================================================");
+                println!("FWGuard Web Console Provisioned");
+                println!("  Login URL:       {}", urls.primary_url);
+                for alt in &urls.alternate_urls {
+                    println!("  Alternate URL:   {alt}");
+                }
+                if let Some(tunnel) = &urls.ssh_tunnel_command {
+                    println!("  SSH Tunnel:      {tunnel}");
+                }
+                println!(
+                    "  Login Path:      /{}  (8-char secret path)",
+                    outcome.login_slug
+                );
+                if outcome.created_initial_admin {
+                    if let (Some(user), Some(pass)) =
+                        (&outcome.initial_username, &outcome.initial_password)
+                    {
+                        println!("  Admin User:      {user}");
+                        println!("  Initial Pass:    {pass}  (shown once — change in Settings)");
+                    }
+                } else {
+                    println!("  Admin User:      existing credentials preserved");
+                }
+                println!("============================================================");
+            }
+            Ok(())
+        }
         Command::Enroll {
             username,
             password,
@@ -134,12 +205,19 @@ async fn run(cli: Cli) -> Result<(), String> {
             } else {
                 cfg.login_slug()
             };
+            let (urls, _) = discover_host_urls(&slug);
 
             println!("============================================================");
             println!("FWGuard Web Console Enrollment Complete");
             println!("  Username:        {username}");
             println!("  Login Path:      /{slug}  (8-char secret path)");
-            println!("  Access URL:      https://<SERVER_IP>:8448/{slug}");
+            println!("  Access URL:      {}", urls.primary_url);
+            for alt in &urls.alternate_urls {
+                println!("  Alternate URL:   {alt}");
+            }
+            if let Some(tunnel) = &urls.ssh_tunnel_command {
+                println!("  SSH Tunnel:      {tunnel}");
+            }
             println!("  Auth Store:      {}", cli.auth_file.display());
             println!("  Config File:     {}", config_path.display());
             println!("  Tip:             Change /{slug} anytime under Panel Settings.");
@@ -165,7 +243,11 @@ async fn run(cli: Cli) -> Result<(), String> {
                     return Err("both --tls-cert and --tls-key must be supplied together".to_owned())
                 }
                 (None, None, Some(dir)) => {
-                    Some(ensure_auto_tls(&dir, &tls_sans).map_err(|e| e.to_string())?)
+                    let mut combined_sans = tls_sans.clone();
+                    if combined_sans.is_empty() {
+                        combined_sans = discover_local_sans();
+                    }
+                    Some(ensure_auto_tls(&dir, &combined_sans).map_err(|e| e.to_string())?)
                 }
                 (None, None, None) => None,
             };
@@ -234,5 +316,154 @@ async fn run(cli: Cli) -> Result<(), String> {
                 .map_err(|e| format!("HTTP server error: {e}"))
             }
         }
+    }
+}
+
+struct SetupOutcome {
+    login_slug: String,
+    slug_created: bool,
+    created_initial_admin: bool,
+    initial_username: Option<String>,
+    initial_password: Option<String>,
+    tls_generated: bool,
+}
+
+fn run_setup(
+    auth_file: &Path,
+    config_path: &Path,
+    username: &str,
+    tls_dir: &Path,
+    skip_tls: bool,
+) -> Result<SetupOutcome, String> {
+    if let Some(parent) = auth_file.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("failed to create web state directory: {e}"))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700));
+        }
+    }
+
+    let (cfg, slug_created) = WebConfig::load_or_create(config_path).map_err(|e| e.to_string())?;
+    let login_slug = cfg.login_slug();
+
+    let store = AuthStore::load_file(auth_file).map_err(|e| e.to_string())?;
+    let (created_initial_admin, initial_username, initial_password) = if !store.has_enrolled_users()
+    {
+        let pass = AuthStore::generate_initial_password(16);
+        store.enroll(username, &pass).map_err(|e| e.to_string())?;
+        store.save_file(auth_file).map_err(|e| e.to_string())?;
+        (true, Some(username.trim().to_owned()), Some(pass))
+    } else {
+        (false, None, None)
+    };
+
+    let tls_generated = if skip_tls {
+        false
+    } else {
+        let sans = discover_local_sans();
+        let (_, generated) =
+            ensure_auto_tls_with_status(tls_dir, &sans).map_err(|e| e.to_string())?;
+        generated
+    };
+
+    Ok(SetupOutcome {
+        login_slug,
+        slug_created,
+        created_initial_admin,
+        initial_username,
+        initial_password,
+        tls_generated,
+    })
+}
+
+fn discover_local_sans() -> Vec<String> {
+    let mut sans = Vec::new();
+    let ts = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+    let runner = RealCommandRunner;
+    let probe = RealProbeSource;
+    if let Ok(report) = discover(&DiscoveryContext {
+        runner: &runner,
+        probe: &probe,
+        generated_at_utc: &ts,
+    }) {
+        sans.extend(rank_reachable_host_ips(&report.interfaces));
+    }
+    if let Ok(host) = std::fs::read_to_string("/proc/sys/kernel/hostname") {
+        let trimmed = host.trim();
+        if !trimmed.is_empty() && !sans.iter().any(|s| s == trimmed) {
+            sans.push(trimmed.to_owned());
+        }
+    }
+    sans
+}
+
+fn discover_host_urls(slug: &str) -> (WebAccessUrls, Vec<String>) {
+    let ts = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+    let runner = RealCommandRunner;
+    let probe = RealProbeSource;
+    let binding = inspect_web_service_binding(Path::new("/etc/systemd/system"));
+    match discover(&DiscoveryContext {
+        runner: &runner,
+        probe: &probe,
+        generated_at_utc: &ts,
+    }) {
+        Ok(report) => {
+            let ips = rank_reachable_host_ips(&report.interfaces);
+            let urls = build_web_access_urls(&report, &binding, slug);
+            (urls, ips)
+        }
+        Err(_) => {
+            let scheme = if binding.tls_enabled { "https" } else { "http" };
+            let port = binding.port;
+            let urls = WebAccessUrls {
+                binding: binding.clone(),
+                primary_host_ip: None,
+                host_ips: Vec::new(),
+                primary_url: format!("{scheme}://127.0.0.1:{port}/{slug}"),
+                alternate_urls: Vec::new(),
+                ssh_tunnel_command: None,
+            };
+            (urls, Vec::new())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn setup_creates_initial_admin_slug_and_tls_then_preserves_existing() {
+        let dir = std::env::temp_dir().join(format!("fwweb-setup-{}", uuid::Uuid::new_v4()));
+        let auth = dir.join("users.json");
+        let cfg = dir.join("config.json");
+        let tls = dir.join("tls");
+
+        let first = run_setup(&auth, &cfg, "admin", &tls, false).expect("first setup");
+        assert!(first.slug_created);
+        assert_eq!(first.login_slug.len(), 8);
+        assert!(first.created_initial_admin);
+        assert_eq!(first.initial_username.as_deref(), Some("admin"));
+        let generated_pass = first.initial_password.expect("initial password");
+        assert_eq!(generated_pass.len(), 16);
+        assert!(first.tls_generated);
+        assert!(tls.join("cert.pem").is_file());
+        assert!(tls.join("key.pem").is_file());
+
+        let store = AuthStore::load_file(&auth).expect("reload auth");
+        assert!(store
+            .login("127.0.0.1", "admin", &generated_pass, Utc::now())
+            .is_ok());
+
+        let second = run_setup(&auth, &cfg, "admin", &tls, false).expect("second setup");
+        assert!(!second.slug_created);
+        assert_eq!(second.login_slug, first.login_slug);
+        assert!(!second.created_initial_admin);
+        assert!(second.initial_password.is_none());
+        assert!(!second.tls_generated);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

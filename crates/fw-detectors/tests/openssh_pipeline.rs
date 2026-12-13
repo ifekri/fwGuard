@@ -129,6 +129,7 @@ fn simulates_real_4_minute_vps_attack_wave_and_compiles_timed_nft_sets() {
             ssh_ports: vec![9631],
             protected_peers: vec![parse_cidr("213.134.12.26").unwrap()],
             restrict_ssh_to_protected_peers: false,
+            ..PresetContext::default()
         },
     )
     .expect("preset");

@@ -567,6 +567,11 @@ async fn profiles_get(
         })
         .unwrap_or_default();
 
+    let web_console_ports =
+        serde_json::from_value::<fw_platform::HostReport>(status["host"].clone())
+            .map(|h| fw_platform::public_web_console_ports(&h))
+            .unwrap_or_default();
+
     let preview_compiled = q.preview.as_deref().and_then(|slug| {
         let id = PresetId::parse(slug).ok()?;
         let peer_nets: Vec<IpNetValue> = peers
@@ -579,6 +584,7 @@ async fn profiles_get(
                 ssh_ports: ssh_ports.clone(),
                 protected_peers: peer_nets,
                 restrict_ssh_to_protected_peers: false,
+                web_console_ports: web_console_ports.clone(),
             },
         )
         .ok()?;
@@ -1697,6 +1703,7 @@ async fn settings_get(
         &session.csrf_token,
         &slug,
         host_hdr,
+        state.tls_enabled,
         &update_status,
     );
     let ok_msg = q.ok.as_deref().and_then(|k| state.i18n.t_known(loc, k));

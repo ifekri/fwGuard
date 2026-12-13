@@ -4,7 +4,7 @@
 
 **Website & Quick Install:** [ifekri.github.io/fwGuard](https://ifekri.github.io/fwGuard/)
 
-> **Project Status: `0.1.1-alpha` (Pre-Release)**  
+> **Project Status: `0.1.2-alpha` (Pre-Release)**  
 > The workspace (`13` Rust crates) builds in release mode and passes its deterministic mocked/in-memory test suite. However, **end-to-end live Linux VM acceptance tests (`nft -f`, `systemd`, real packet probes) have not yet been executed.** Do not deploy unattended onto production servers before running your own VM verification.
 
 ---
@@ -65,11 +65,13 @@
 
 ### 1. Fast One-Line Install (Verified Checksum -> Rust Installer)
 
-FWGuard keeps **100% of installation, systemd setup, and firewall logic inside the compiled Rust binary (`fwguard install`)** ([`docs/17-SECURITY.md`](docs/17-SECURITY.md), [`docs/18-INSTALL-UPDATE.md`](docs/18-INSTALL-UPDATE.md)). For convenience, the short verified bootstrapper downloads `SHA256SUMS` + the matching `x86_64`/`aarch64` release archive over HTTPS, verifies the cryptographic digest locally, and hands execution straight to `fwguard install` in safe **observe mode**:
+FWGuard keeps **100% of installation, systemd setup, web provisioning, and firewall logic inside compiled Rust binaries (`fwguard install` / `fwguard-web`)** ([`docs/17-SECURITY.md`](docs/17-SECURITY.md), [`docs/18-INSTALL-UPDATE.md`](docs/18-INSTALL-UPDATE.md)). Running the verified one-liner downloads `SHA256SUMS` + the matching `x86_64`/`aarch64` archive over HTTPS, verifies digests, provisions TLS 1.3 + a random 8-character stealth login path + CSPRNG initial admin credentials (preserving existing accounts on upgrade), and prints a **direct clickable Web Console URL** (`https://<SERVER_IP>:8448/<random-slug>`) in your terminal:
 
 ```bash
 curl -fsSL https://ifekri.github.io/fwguard.sh | sh
 ```
+
+Manage rules, profiles, IPs, live logs, SSH intrusion defense, recovery, and auto-update settings straight from the Web Console—or query the active URL anytime with `sudo fwguard web url`.
 
 Useful options (append after `sh -s --`):
 
@@ -89,10 +91,10 @@ curl -fsSL https://ifekri.github.io/fwguard.sh | sh -s -- --deb
 
 ```bash
 # Option A: Debian / Ubuntu .deb package (checksum-verified manually)
-curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/fwguard_0.1.1_amd64.deb \
+curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/fwguard_0.1.2_amd64.deb \
   && curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/SHA256SUMS \
   && sha256sum --ignore-missing -c SHA256SUMS \
-  && sudo apt-get install -y ./fwguard_0.1.1_amd64.deb
+  && sudo apt-get install -y ./fwguard_0.1.2_amd64.deb
 
 # Option B: Verified binary archive + pure-Rust `fwguard install`
 curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/fwguard-linux-x86_64.tar.gz \
@@ -177,7 +179,7 @@ For full production/VM installation with `systemd` units, see the [Installation 
 Per [docs/27-DELIVERY-STANDARDS.md](docs/27-DELIVERY-STANDARDS.md), FWGuard distinguishes **implemented and mock-tested code** from **VM-verified features**:
 
 - **Implemented & mock/fixture-tested:** Read-only discovery, canonical `nftables` compiler, semantic diff & explain, two-phase recovery engine (`fwguard-recovery`), single-writer daemon & Unix IPC (`fwguardd`), OpenSSH brute-force threshold detector, curated presets, CLI, and SSR Web Console (`fwguard-web`).
-- **Known gaps in `0.1.1-alpha`:**
+- **Known gaps in `0.1.2-alpha`:**
   - Live Linux VM acceptance testing (`Ubuntu 24.04`, `Debian 12/13` with real `nft -f` and `systemd` timer failover) remains pending.
   - Automatic bans detected by `fw-detectors` are persisted in SQLite and in-memory daemon policy state; automatic live `nft` set updates on each ban are not yet wired into the detector loop.
   - Interactive Ratatui TUI (`MGT-002`), TOTP/WebAuthn MFA for the Web Console, and Cloudflare-style L3/L4 rate-limiting, GeoIP/ASN policy rules, threat feeds, and L7 HTTP WAF/caching are planned (see the [Cloudflare-Style Security Roadmap](docs/guides/cloudflare-roadmap.md)).

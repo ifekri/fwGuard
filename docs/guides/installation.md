@@ -2,7 +2,7 @@
 
 **Project Website:** [https://ifekri.github.io/fwGuard/](https://ifekri.github.io/fwGuard/)
 
-> **Pre-release notice (`0.1.1-alpha`):** FWGuard starts strictly in **observe mode** on installation and never applies restrictive firewall rules automatically. Always test on a non-production Linux host or VM (`Ubuntu 22.04/24.04 LTS` or `Debian 12/13`) before enabling enforcement.
+> **Pre-release notice (`0.1.2-alpha`):** FWGuard starts strictly in **observe mode** on installation and never applies restrictive firewall rules automatically. Always test on a non-production Linux host or VM (`Ubuntu 22.04/24.04 LTS` or `Debian 12/13`) before enabling enforcement.
 
 ---
 
@@ -22,7 +22,7 @@ Common flags passed via `sh -s --`:
 - `--plan`: Preview every action without modifying the host.
 - `--no-auto-update`: Disable `fwguard-updater.timer` on installation.
 - `--deb`: Download and verify the `amd64`/`arm64` `.deb` package instead and install via `apt-get`.
-- `--version v0.1.1`: Pin a specific release tag instead of `latest`.
+- `--version v0.1.2`: Pin a specific release tag instead of `latest`.
 
 ### Option B: One-Line Build & Install from Source
 
@@ -42,10 +42,10 @@ Tagging a release (`v*`) triggers [`.github/workflows/release.yml`](../../.githu
 
 **Debian / Ubuntu `.deb` (`amd64` example):**
 ```bash
-curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/fwguard_0.1.1_amd64.deb \
+curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/fwguard_0.1.2_amd64.deb \
   && curl -fsSLO https://github.com/ifekri/fwGuard/releases/latest/download/SHA256SUMS \
   && sha256sum --ignore-missing -c SHA256SUMS \
-  && sudo apt-get install -y ./fwguard_0.1.1_amd64.deb
+  && sudo apt-get install -y ./fwguard_0.1.2_amd64.deb
 ```
 
 **Release Tarball + Rust Self-Installer (`x86_64` example):**

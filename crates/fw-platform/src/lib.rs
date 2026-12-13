@@ -14,19 +14,28 @@ pub mod runner;
 pub mod ss;
 pub mod sshd;
 pub mod testing;
+pub mod web_endpoint;
 
 pub use capability::{
     classify, CapabilityReport, ClassificationInput, PlatformTier, Reason, ReasonCode,
     ReasonSeverity, SupportState,
 };
 pub use discovery::{
-    discover, DiscoveryContext, HostReport, Listener, NftInfo, SshEvidence, SshInfo, SshSession,
+    detected_ssh_ports, discover, public_web_console_ports, DiscoveryContext, HostReport, Listener,
+    NftInfo, SshEvidence, SshInfo, SshSession,
 };
 pub use firewall::{ChainRef, FirewallInventory, FirewallOwner, OwnerKind};
-pub use interfaces::{InterfaceAddress, InterfaceInfo};
+pub use interfaces::{
+    format_url_host, is_virtual_bridge_or_loopback_iface, rank_reachable_host_ips,
+    InterfaceAddress, InterfaceInfo,
+};
 pub use nft_ruleset::{NftChain, NftRuleset, NftTable, MANAGED_TABLE_PREFIX};
 pub use os_release::{parse_os_release, DistroFamily, OsRelease};
 pub use probe::{ProbeSource, RealProbeSource};
 pub use runner::{CommandOutput, CommandRunner, RealCommandRunner};
 pub use ss::{parse_ss, SocketEndpoint, SocketEntry, SocketFamily, SocketProcess};
 pub use sshd::{parse_sshd_t, SshdConfig};
+pub use web_endpoint::{
+    build_web_access_urls, inspect_web_service_binding, parse_web_service_unit, WebAccessUrls,
+    WebConsoleBinding, DEFAULT_WEB_PORT,
+};

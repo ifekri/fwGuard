@@ -1339,10 +1339,12 @@ pub fn render_settings(
     csrf: &str,
     login_slug: &str,
     host_display: Option<&str>,
+    tls_enabled: bool,
     update_status: &Value,
 ) -> String {
     let path_str = format!("/{login_slug}");
-    let full_url = host_display.map(|h| format!("https://{h}/{login_slug}"));
+    let scheme = if tls_enabled { "https" } else { "http" };
+    let full_url = host_display.map(|h| format!("{scheme}://{h}/{login_slug}"));
     let url_pill = match full_url {
         Some(u) => tech(&u),
         None => tech(&path_str),

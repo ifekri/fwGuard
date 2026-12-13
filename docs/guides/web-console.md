@@ -6,11 +6,17 @@
 
 ## 1. Security Model
 
-- **Disabled by default:** Must be explicitly enrolled and started by the server administrator.
-- **Loopback-only by default:** Binds `127.0.0.1:8448`. Passing a non-loopback address without `--allow-public-bind` AND TLS (`--tls-auto` or `--tls-cert`/`--tls-key`) is rejected at startup.
-- **No default credentials:** Ships with zero built-in usernames or passwords.
-- **Stealth 8-character login URL:** Every installation generates a cryptographically random 8-character alphanumeric path (e.g., `/aBtF50bv`). Unauthenticated requests to `/`, `/login`, or any wrong slug return `404 Not Found`.
+- **Enabled out-of-the-box with TLS 1.3 (optional loopback/off):** `fwguard install` and `.deb` packages automatically provision `fwguard-web.service` with a self-signed ECDSA TLS 1.3 certificate (`0600` private key, SANs populated from discovered host IPs), bind `0.0.0.0:8448`, and print the clickable URL in the terminal. Pass `--web-loopback` (SSH tunnel only) or `--no-web` to `fwguard install` if preferred.
+- **No hardcoded default passwords:** On first install, `fwguard-web setup` generates a fresh cryptographically random 16-character passphrase via `OsRng`, stores only its Argon2id hash (`0600` `/var/lib/fwguard-web/users.json`), and displays it once in the root install summary. Subsequent upgrades preserve existing credentials.
+- **Random 8-character stealth login path:** Every installation generates a cryptographically random 8-character alphanumeric path (e.g., `/aBtF50bv`, configurable in **Panel Settings**). Unauthenticated requests to `/`, `/login`, or any wrong slug return `404 Not Found`.
+- **Cleartext non-loopback rejected:** Passing a non-loopback address to `fwguard-web serve` without `--allow-public-bind` AND TLS (`--tls-auto` or `--tls-cert`/`--tls-key`) is rejected at startup.
 - **Hardened auth & HTTP headers:** Argon2id password hashes (`0600` credential file), `HttpOnly; SameSite=Strict` cookies (`Secure` when TLS is enabled), 30-minute idle / 12-hour absolute session expiry, constant-time CSRF tokens, `Sec-Fetch-Site` validation, per-client login rate limiting (5 failures -> 120s cooldown), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and strict CSP (`script-src 'none'` on all pages except `/logs`, which permits only the embedded zero-dependency SSE updater `/assets/live-logs.js` via `script-src 'self'`).
+
+Query the host-specific URL anytime from the terminal:
+
+```bash
+sudo fwguard web url
+```
 
 ---
 

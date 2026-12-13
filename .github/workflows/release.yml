@@ -195,6 +195,9 @@ jobs:
                   chown root:fwguard /etc/fwguard/updater.json || true
                   chmod 0644 /etc/fwguard/updater.json || true
               fi
+              if [ -L /usr/local/bin/fwguard ] && [ "$(readlink /usr/local/bin/fwguard)" = "/usr/lib/fwguard/fwguard" ]; then
+                  rm -f /usr/local/bin/fwguard || true
+              fi
               if [ -d /run/systemd/system ]; then
                   systemctl daemon-reload
                   systemctl enable --now fwguard-recovery.timer || true
@@ -204,14 +207,20 @@ jobs:
                   else
                       systemctl start fwguardd.service || true
                   fi
+                  /usr/bin/fwguard web setup || true
+                  systemctl enable fwguard-web.service || true
                   if systemctl is-active --quiet fwguard-web.service; then
                       systemctl restart fwguard-web.service || true
+                  else
+                      systemctl start fwguard-web.service || true
                   fi
                   if grep -Eq '"auto_update_enabled"[[:space:]]*:[[:space:]]*true' /etc/fwguard/updater.json 2>/dev/null; then
                       systemctl enable --now fwguard-updater.timer || true
                   else
                       systemctl disable --now fwguard-updater.timer 2>/dev/null || true
                   fi
+              else
+                  /usr/bin/fwguard web setup || true
               fi
           fi
           EOF

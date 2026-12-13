@@ -13,8 +13,9 @@ use fw_core::domain::{Direction, Protocol};
 use fw_core::error::{ErrorCode, FwError};
 use fw_installer::{
     apply_update, check_for_update, execute_install, execute_uninstall, get_update_status,
-    set_auto_update, GitHubReleaseClient, InstallContext, InstallOptions, InstallPaths,
-    ReleaseClient, UninstallOptions, UninstallPolicyAction, UpdateApplyOptions, UpdateStatusReport,
+    inspect_web_access_report, run_web_setup_and_report, set_auto_update, GitHubReleaseClient,
+    InstallContext, InstallOptions, InstallPaths, ReleaseClient, UninstallOptions,
+    UninstallPolicyAction, UpdateApplyOptions, UpdateStatusReport, WebAccessReport,
 };
 use fw_ipc::envelope::{RequestEnvelope, ResponseEnvelope};
 use fw_ipc::method::Method;
@@ -143,6 +144,7 @@ pub fn status_with_daemon(
             text.push_str(&format!(
                 "host: {os_name} (kernel {kernel}, capability {cap_state})\n"
             ));
+            append_status_web_line(&mut text, runner, probe, now);
             Ok(CommandOutput::ok(text))
         }
         Err(err)
@@ -236,6 +238,7 @@ pub fn status(
         report.ssh.evidence,
         report.ssh.sessions.len()
     ));
+    append_status_web_line(&mut text, runner, probe, now);
     Ok(CommandOutput::ok(text))
 }
 
@@ -404,10 +407,12 @@ pub fn profile_preview(
             protected_peers.push(fw_core::addr::IpNetValue::host(ip));
         }
     }
+    let web_console_ports = fw_platform::public_web_console_ports(&report);
     let ctx = PresetContext {
         ssh_ports: ssh_ports.clone(),
         protected_peers: protected_peers.clone(),
         restrict_ssh_to_protected_peers: restrict_ssh_to_peers,
+        web_console_ports,
     };
     let document = build_preset(preset_id, &ctx)?;
     let compiled = compile_checked(CompileInput {
@@ -1022,6 +1027,8 @@ pub fn install_host(
     plan: bool,
     no_start: bool,
     auto_update: Option<bool>,
+    enable_web_console: bool,
+    web_loopback_only: bool,
     json_out: bool,
     now: DateTime<Utc>,
 ) -> Result<CommandOutput, FwError> {
@@ -1063,6 +1070,8 @@ pub fn install_host(
         manage_system_accounts: !is_staging,
         start_services: !no_start && !is_staging,
         auto_update,
+        enable_web_console,
+        web_loopback_only,
     };
     let report = execute_install(&ctx, &opts)?;
     if json_out {
@@ -1114,11 +1123,124 @@ pub fn install_host(
             text.push_str(&format!("    - {w}\n"));
         }
     }
+    if report.web_console.enabled {
+        text.push('\n');
+        append_web_console_block(&mut text, &report.web_console);
+    }
     text.push_str("  next steps:\n");
     for step in &report.next_steps {
         text.push_str(&format!("    {step}\n"));
     }
     Ok(CommandOutput::ok(text))
+}
+
+/// `fwguard web url`: show the host-specific clickable Web Console URL and SSH tunnel command.
+pub fn web_url(
+    runner: &dyn CommandRunner,
+    probe: &dyn ProbeSource,
+    root: Option<&Path>,
+    json_out: bool,
+    now: DateTime<Utc>,
+) -> Result<CommandOutput, FwError> {
+    let paths = match root {
+        Some(r) => InstallPaths::under_root(r),
+        None => InstallPaths::system_default(),
+    };
+    let report = inspect_web_access_report(runner, probe, &paths, now)?;
+    if json_out {
+        return Ok(CommandOutput::ok(render_json(&report)?));
+    }
+    let mut text = String::new();
+    append_web_console_block(&mut text, &report);
+    Ok(CommandOutput::ok(text))
+}
+
+/// `fwguard web setup`: ensure secret slug, initial CSPRNG admin, and TLS cert exist cleanly.
+pub fn web_setup(
+    runner: &dyn CommandRunner,
+    probe: &dyn ProbeSource,
+    root: Option<&Path>,
+    skip_tls: bool,
+    json_out: bool,
+    now: DateTime<Utc>,
+) -> Result<CommandOutput, FwError> {
+    let paths = match root {
+        Some(r) => InstallPaths::under_root(r),
+        None => InstallPaths::system_default(),
+    };
+    let report = run_web_setup_and_report(runner, probe, &paths, skip_tls, now)?;
+    if json_out {
+        return Ok(CommandOutput::ok(render_json(&report)?));
+    }
+    let mut text = String::new();
+    append_web_console_block(&mut text, &report);
+    Ok(CommandOutput::ok(text))
+}
+
+fn append_status_web_line(
+    text: &mut String,
+    runner: &dyn CommandRunner,
+    probe: &dyn ProbeSource,
+    now: DateTime<Utc>,
+) {
+    let paths = InstallPaths::system_default();
+    if let Ok(web) = inspect_web_access_report(runner, probe, &paths, now) {
+        if let Some(url) = web.primary_url {
+            if web.login_slug.is_some() {
+                text.push_str(&format!("web console: {url}\n"));
+            } else if web.enabled {
+                text.push_str(&format!(
+                    "web console: active ({}://{}:{} — run `sudo fwguard web url` for secret login path)\n",
+                    web.scheme,
+                    web.bind_address.split(':').next().unwrap_or("127.0.0.1"),
+                    web.port
+                ));
+            }
+        }
+    }
+}
+
+fn append_web_console_block(text: &mut String, web: &WebAccessReport) {
+    if !web.enabled {
+        text.push_str("Web Console: disabled\n");
+        return;
+    }
+    let mode_label = if web.public_bind {
+        "HTTPS TLS 1.3"
+    } else {
+        "Loopback-only (SSH tunnel)"
+    };
+    text.push_str(&format!(
+        "Web Console ({mode_label} on {}):\n",
+        web.bind_address
+    ));
+    if let Some(url) = &web.primary_url {
+        text.push_str(&format!("  Login URL:      {url}\n"));
+    }
+    for alt in &web.alternate_urls {
+        text.push_str(&format!("  Alternate URL:  {alt}\n"));
+    }
+    if let Some(tunnel) = &web.ssh_tunnel_command {
+        text.push_str(&format!("  SSH Tunnel:     {tunnel}\n"));
+    }
+    if let Some(slug) = &web.login_slug {
+        text.push_str(&format!(
+            "  Login Path:     /{slug}  (8-char secret path)\n"
+        ));
+    }
+    if let (Some(user), Some(pass)) = (&web.initial_username, &web.initial_password) {
+        text.push_str(&format!("  Admin User:     {user}\n"));
+        text.push_str(&format!(
+            "  Initial Pass:   {pass}  (shown once — change in Panel Settings after sign-in)\n"
+        ));
+    } else if web.login_slug.is_some() {
+        text.push_str("  Admin User:     existing enrolled credentials preserved\n");
+    }
+    if web.public_bind {
+        text.push_str(
+            "  Note:           Accept the self-signed TLS certificate warning on first visit.\n",
+        );
+    }
 }
 
 /// `fwguard uninstall`: safely stop services and optionally remove `table inet fwguard_filter`.
@@ -1806,6 +1928,8 @@ action = "block"
             true,
             false,
             Some(false),
+            true,
+            false,
             true,
             now(),
         )

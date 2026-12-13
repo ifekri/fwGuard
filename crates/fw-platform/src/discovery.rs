@@ -411,6 +411,46 @@ fn run_first_any(
     None
 }
 
+/// Return SSH daemon listener ports discovered from the host, defaulting to `[22]` if absent.
+pub fn detected_ssh_ports(report: &HostReport) -> Vec<u16> {
+    let mut ports: Vec<u16> = report
+        .ssh
+        .config
+        .ports
+        .iter()
+        .copied()
+        .filter(|p| *p > 0)
+        .collect();
+    if ports.is_empty() {
+        ports.push(22);
+    }
+    ports
+}
+
+/// Return sorted non-loopback TCP ports currently bound by `fwguard-web`.
+pub fn public_web_console_ports(report: &HostReport) -> Vec<u16> {
+    let mut ports = Vec::new();
+    for listener in &report.listeners {
+        if listener.netid != "tcp" || listener.port == 0 {
+            continue;
+        }
+        if listener.process.as_deref() != Some("fwguard-web") {
+            continue;
+        }
+        let is_loopback = listener
+            .address
+            .parse::<std::net::IpAddr>()
+            .map(|ip| ip.is_loopback())
+            .unwrap_or_else(|_| listener.address == "localhost");
+        if !is_loopback {
+            ports.push(listener.port);
+        }
+    }
+    ports.sort_unstable();
+    ports.dedup();
+    ports
+}
+
 /// Parse an `nft --version` string without assuming an exact release.
 pub fn parse_nft_version(text: &str) -> Option<String> {
     for token in text.split_whitespace() {
