@@ -8,7 +8,7 @@
 
 **Website & Quick Install:** [ifekri.github.io/fwGuard](https://ifekri.github.io/fwGuard/)
 
-> **Project Status: `0.1.4-alpha` (Pre-Release)**  
+> **Project Status: `0.1.5-alpha` (Pre-Release)**  
 > The workspace (`13` Rust crates) builds in release mode and passes its deterministic mocked/in-memory test suite. However, **end-to-end live Linux VM acceptance tests (`nft -f`, `systemd`, real packet probes) have not yet been executed.** Do not deploy unattended onto production servers before running your own VM verification.
 
 ---
