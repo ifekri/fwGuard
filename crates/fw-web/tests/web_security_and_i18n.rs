@@ -9,6 +9,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{header, Method as HttpMethod, Request, StatusCode};
 use fw_web::i18n::contains_emoji;
+use fw_web::icons::{LOGO_BLACK_SVG, LOGO_COLOR_SVG, LOGO_WHITE_SVG};
 use fw_web::{build_router, AuthStore, I18n, PreviewBackend, WebConfig, WebState, GLOBAL_CSS};
 use tower::ServiceExt;
 
@@ -165,6 +166,33 @@ async fn stealth_404_hides_login_and_css_is_strictly_logical_with_user_tokens() 
     let login_html = body_string(login_ok).await;
     assert!(login_html.contains(&format!(r#"action="/{TEST_SLUG}""#)));
     assert!(login_html.contains(r#"<html lang="en" dir="ltr""#));
+    assert!(login_html
+        .contains(r#"<link rel="icon" type="image/svg+xml" href="/assets/logo-color.svg">"#));
+    assert!(login_html.contains(r#"class="brand-svg""#));
+    assert!(login_html.contains("#2053FA"));
+    assert!(!login_html.contains("M20 13c0 5-3.5 7.5-7.66"));
+
+    for (uri, expected) in [
+        ("/assets/logo-color.svg", LOGO_COLOR_SVG),
+        ("/assets/logo-black.svg", LOGO_BLACK_SVG),
+        ("/assets/logo-white.svg", LOGO_WHITE_SVG),
+    ] {
+        let logo_resp = app
+            .clone()
+            .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(logo_resp.status(), StatusCode::OK, "{uri} must serve 200");
+        assert_security_headers(&logo_resp);
+        assert_eq!(
+            logo_resp
+                .headers()
+                .get(header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+            Some("image/svg+xml; charset=utf-8")
+        );
+        assert_eq!(body_string(logo_resp).await, expected);
+    }
 
     // /assets/global.css serves exact user oklch tokens and ZERO physical left/right CSS rules.
     let css_resp = app
@@ -312,6 +340,12 @@ async fn all_nine_pages_render_in_en_with_bento_header_dropdown_and_live_slug_ch
     assert!(home_html.contains(r#"<details class="hdr-dropdown">"#));
     assert!(home_html.contains(r#"class="hdr-icon-btn""#));
     assert!(home_html.contains(r#"class="posture-svg""#));
+    assert!(home_html
+        .contains(r#"<link rel="icon" type="image/svg+xml" href="/assets/logo-color.svg">"#));
+    assert!(home_html.contains(r#"class="brand-svg""#));
+    assert!(home_html.contains(r#"class="brand-mono-light""#));
+    assert!(home_html.contains(r#"class="brand-mono-dark""#));
+    assert!(home_html.contains("#2053FA"));
     assert!(home_html.contains(r#"class="chart-svg""#));
     assert!(home_html.contains(r#"class="chart-legend""#));
     assert!(home_html.contains(r#"class="telemetry-strip""#));

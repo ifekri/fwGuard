@@ -38,6 +38,7 @@ use crate::auth::{parse_cookie, AuthStore, Session, SESSION_COOKIE_NAME, THEME_C
 use crate::backend::WebBackend;
 use crate::config::WebConfig;
 use crate::i18n::{I18n, Locale, LANG_COOKIE_NAME};
+use crate::icons::{LOGO_BLACK_SVG, LOGO_COLOR_SVG, LOGO_WHITE_SVG};
 use crate::pages;
 use crate::templates::{render_login_page, render_shell, PageContext};
 
@@ -65,6 +66,9 @@ pub fn build_router(state: Arc<WebState>) -> Router {
     Router::new()
         .route("/assets/global.css", get(serve_css))
         .route("/assets/live-logs.js", get(serve_live_logs_js))
+        .route("/assets/logo-color.svg", get(serve_logo_color))
+        .route("/assets/logo-black.svg", get(serve_logo_black))
+        .route("/assets/logo-white.svg", get(serve_logo_white))
         .route("/logout", post(logout_post))
         .route("/preferences/theme", post(pref_theme_post))
         .route("/preferences/locale", post(pref_locale_post))
@@ -229,27 +233,35 @@ fn make_cookie(name: &str, value: &str, max_age_secs: i64, tls_enabled: bool) ->
 }
 
 async fn serve_css(State(state): State<Arc<WebState>>) -> Response {
-    let mut resp = (
-        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-        GLOBAL_CSS,
-    )
-        .into_response();
-    resp.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=300, must-revalidate"),
-    );
-    with_security_headers(resp, state.tls_enabled)
+    serve_static_asset(&state, "text/css; charset=utf-8", GLOBAL_CSS)
 }
 
 async fn serve_live_logs_js(State(state): State<Arc<WebState>>) -> Response {
-    let mut resp = (
-        [(
-            header::CONTENT_TYPE,
-            "application/javascript; charset=utf-8",
-        )],
+    serve_static_asset(
+        &state,
+        "application/javascript; charset=utf-8",
         LIVE_LOGS_JS,
     )
-        .into_response();
+}
+
+async fn serve_logo_color(State(state): State<Arc<WebState>>) -> Response {
+    serve_static_asset(&state, "image/svg+xml; charset=utf-8", LOGO_COLOR_SVG)
+}
+
+async fn serve_logo_black(State(state): State<Arc<WebState>>) -> Response {
+    serve_static_asset(&state, "image/svg+xml; charset=utf-8", LOGO_BLACK_SVG)
+}
+
+async fn serve_logo_white(State(state): State<Arc<WebState>>) -> Response {
+    serve_static_asset(&state, "image/svg+xml; charset=utf-8", LOGO_WHITE_SVG)
+}
+
+fn serve_static_asset(
+    state: &WebState,
+    content_type: &'static str,
+    body: &'static str,
+) -> Response {
+    let mut resp = ([(header::CONTENT_TYPE, content_type)], body).into_response();
     resp.headers_mut().insert(
         header::CACHE_CONTROL,
         HeaderValue::from_static("public, max-age=300, must-revalidate"),

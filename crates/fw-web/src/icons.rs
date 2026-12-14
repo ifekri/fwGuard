@@ -1,7 +1,40 @@
-//! Crisp, uniform inline SVG icons (Lucide-compatible geometry, zero emojis).
+//! Crisp, uniform inline SVG icons (Lucide-compatible geometry, zero emojis)
+//! and official FWGuard brand emblems loaded verbatim from `assets/logo-*.svg`.
 //!
 //! Directional icons include `icon-directional` so `[dir="rtl"]` mirrors them
 //! cleanly without duplicating assets.
+
+/// Official full-color FWGuard brand emblem (`assets/logo-color.svg`).
+pub const LOGO_COLOR_SVG: &str = include_str!("../../../assets/logo-color.svg");
+
+/// Official black monochrome FWGuard emblem for light surfaces (`assets/logo-black.svg`).
+pub const LOGO_BLACK_SVG: &str = include_str!("../../../assets/logo-black.svg");
+
+/// Official white monochrome FWGuard emblem for dark surfaces (`assets/logo-white.svg`).
+pub const LOGO_WHITE_SVG: &str = include_str!("../../../assets/logo-white.svg");
+
+fn inline_brand_svg(raw: &str, class: &str) -> String {
+    raw.replacen(
+        r#"<svg width="256" height="256" "#,
+        &format!(r#"<svg class="{class}" aria-hidden="true" "#),
+        1,
+    )
+}
+
+/// Render the full-color FWGuard logo sized cleanly via `.brand-svg`.
+pub fn brand_logo_color() -> String {
+    inline_brand_svg(LOGO_COLOR_SVG, "brand-svg")
+}
+
+/// Render the theme-adaptive monochrome FWGuard emblem (`logo-black.svg` in Light,
+/// `logo-white.svg` in Dark) using CSS visibility toggles (zero inline styles).
+pub fn brand_logo_themed_mono() -> String {
+    format!(
+        r#"<span class="brand-mono-light" aria-hidden="true">{}</span><span class="brand-mono-dark" aria-hidden="true">{}</span>"#,
+        inline_brand_svg(LOGO_BLACK_SVG, "brand-svg-sm"),
+        inline_brand_svg(LOGO_WHITE_SVG, "brand-svg-sm"),
+    )
+}
 
 /// Render a named SVG icon as an inline `<svg>` element.
 pub fn svg(name: &str) -> &'static str {

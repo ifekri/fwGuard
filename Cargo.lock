@@ -547,7 +547,7 @@ dependencies = [
 
 [[package]]
 name = "fw-cli"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "chrono",
  "clap",
@@ -567,7 +567,7 @@ dependencies = [
 
 [[package]]
 name = "fw-core"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "chrono",
  "serde",
@@ -579,7 +579,7 @@ dependencies = [
 
 [[package]]
 name = "fw-daemon"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "chrono",
  "clap",
@@ -600,7 +600,7 @@ dependencies = [
 
 [[package]]
 name = "fw-detectors"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "chrono",
  "fw-core",
@@ -615,7 +615,7 @@ dependencies = [
 
 [[package]]
 name = "fw-installer"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "chrono",
  "flate2",
@@ -634,7 +634,7 @@ dependencies = [
 
 [[package]]
 name = "fw-ipc"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "fw-core",
  "fw-testkit",
@@ -646,7 +646,7 @@ dependencies = [
 
 [[package]]
 name = "fw-nft"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "chrono",
  "fw-core",
@@ -659,7 +659,7 @@ dependencies = [
 
 [[package]]
 name = "fw-platform"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "fw-core",
  "serde",
@@ -668,7 +668,7 @@ dependencies = [
 
 [[package]]
 name = "fw-policy"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "chrono",
  "fw-core",
@@ -682,7 +682,7 @@ dependencies = [
 
 [[package]]
 name = "fw-recovery"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "chrono",
  "clap",
@@ -697,7 +697,7 @@ dependencies = [
 
 [[package]]
 name = "fw-store"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "chrono",
  "fw-core",
@@ -710,7 +710,7 @@ dependencies = [
 
 [[package]]
 name = "fw-testkit"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "fw-core",
  "fw-platform",
@@ -719,7 +719,7 @@ dependencies = [
 
 [[package]]
 name = "fw-web"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "argon2",
  "axum",

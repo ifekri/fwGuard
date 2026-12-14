@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use serde_json::Value;
 
 use crate::i18n::{I18n, Locale};
-use crate::icons::svg;
+use crate::icons::{brand_logo_color, brand_logo_themed_mono, svg};
 use crate::routes::{GLOBAL_CSS, LIVE_LOGS_JS};
 use crate::ui::{self, Tone};
 
@@ -154,6 +154,7 @@ pub fn render_login_page(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{title} — {app_name}</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo-color.svg">
   <link rel="stylesheet" href="{css_href}">
 </head>
 <body>
@@ -163,7 +164,7 @@ pub fn render_login_page(
   </div>
   <main class="auth-shell">
     <div class="brand">
-      <span class="brand-mark">{shield}</span>
+      <span class="brand-mark brand-mark-hero">{brand_logo}</span>
       <div>
         <div class="brand-title">{app_name}</div>
         <span class="brand-sub">{tagline}</span>
@@ -193,7 +194,7 @@ pub fn render_login_page(
         lang = locale.bcp47(),
         dir = locale.dir(),
         css_href = stylesheet_href(),
-        shield = svg("shield"),
+        brand_logo = brand_logo_color(),
         lock = svg("lock"),
         lbl_user_html = ui::field_label("username", &i18n.t(locale, "login-username"), true),
         lbl_pass_html = ui::field_label("password", &i18n.t(locale, "login-password"), true),
@@ -431,13 +432,14 @@ pub fn render_shell(ctx: &PageContext<'_>, body_html: &str) -> String {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   {refresh_meta}
   <title>{title} — {app_name}</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo-color.svg">
   <link rel="stylesheet" href="{css_href}">
 </head>
 <body>
   <div class="{shell_cls}">
     <aside class="sidebar">
       <a class="brand" href="/">
-        <span class="brand-mark">{brand_shield}</span>
+        <span class="brand-mark">{brand_logo}</span>
         <div>
           <div class="brand-title">{app_name}</div>
           <span class="brand-sub">{tagline}</span>
@@ -468,8 +470,8 @@ pub fn render_shell(ctx: &PageContext<'_>, body_html: &str) -> String {
 
       <div class="sidebar-footer">
         <div class="sidebar-engine">
-          <div class="row-wrap"><span class="{dot_cls}"></span><span>{engine_lbl}</span></div>
-          {ver_tech}
+          <div class="row-wrap">{engine_logo}<span>{engine_lbl}</span></div>
+          <div class="row-wrap"><span class="{dot_cls}"></span>{ver_tech}</div>
         </div>
       </div>
     </aside>
@@ -524,7 +526,8 @@ pub fn render_shell(ctx: &PageContext<'_>, body_html: &str) -> String {
         lang = loc.bcp47(),
         dir = loc.dir(),
         css_href = stylesheet_href(),
-        brand_shield = svg("shield"),
+        brand_logo = brand_logo_color(),
+        engine_logo = brand_logo_themed_mono(),
         sec_prot = escape_html(&i18n.t(loc, "nav-section-protection")),
         sec_sec = escape_html(&i18n.t(loc, "nav-section-security")),
         sec_ops = escape_html(&i18n.t(loc, "nav-section-operations")),

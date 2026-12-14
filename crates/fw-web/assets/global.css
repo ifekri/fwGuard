@@ -276,12 +276,51 @@ a {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 2.125rem;
-  block-size: 2.125rem;
+  inline-size: 2.35rem;
+  block-size: 2.35rem;
+  padding: 0.28rem;
   border-radius: var(--radius);
-  background-color: var(--sidebar-primary);
-  color: var(--sidebar-primary-foreground);
+  background-color: oklch(0.18 0.024 268);
+  border: 1px solid oklch(0.30 0.03 268);
   flex-shrink: 0;
+}
+
+.brand-mark-hero {
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0.32rem;
+}
+
+.brand-svg {
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+}
+
+.brand-svg-sm {
+  inline-size: 1.05rem;
+  block-size: 1.05rem;
+  display: block;
+}
+
+.brand-mono-light,
+.brand-mono-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.brand-mono-dark {
+  display: none;
+}
+
+.dark .brand-mono-light {
+  display: none;
+}
+
+.dark .brand-mono-dark {
+  display: inline-flex;
 }
 
 .brand-title {

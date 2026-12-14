@@ -1,10 +1,14 @@
+<p align="center">
+  <img src="assets/logo-color.svg" alt="FWGuard Logo" width="84" height="84">
+</p>
+
 # FWGuard
 
 **A security-first Linux server firewall, OpenSSH intrusion defense daemon, and independent lockout-recovery system written in pure Rust.**
 
 **Website & Quick Install:** [ifekri.github.io/fwGuard](https://ifekri.github.io/fwGuard/)
 
-> **Project Status: `0.1.2-alpha` (Pre-Release)**  
+> **Project Status: `0.1.4-alpha` (Pre-Release)**  
 > The workspace (`13` Rust crates) builds in release mode and passes its deterministic mocked/in-memory test suite. However, **end-to-end live Linux VM acceptance tests (`nft -f`, `systemd`, real packet probes) have not yet been executed.** Do not deploy unattended onto production servers before running your own VM verification.
 
 ---
